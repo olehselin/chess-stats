@@ -2,7 +2,7 @@
 // безпечна черга запитів, назви через Intl.DisplayNames і emoji-прапори.
 
 import { ApiError, BASE, fetchJson, isAbort, sleep } from "./api";
-import { emptyTally, type PlayerGame, type Row } from "./stats";
+import { addGame, emptyTally, type PlayerGame, type Row } from "./stats";
 
 /** Маркер «профіль недоступний / країна невідома». */
 export const UNKNOWN = "?";
@@ -207,10 +207,7 @@ export function countryRows(games: PlayerGame[]): CountryStats {
       r = { id: info.code, label: info.name, icon: info.flag, order: 0, ...emptyTally() };
       map.set(info.code, r);
     }
-    r.games++;
-    if (g.outcome === "win") r.wins++;
-    else if (g.outcome === "draw") r.draws++;
-    else r.losses++;
+    addGame(r, g);
     covered++;
   }
   return { rows: [...map.values()], coveredGames: covered };

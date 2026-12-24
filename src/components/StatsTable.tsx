@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
-import { MIN_SAMPLE, pct, score, type Row } from "../lib/stats";
+import { avgAccuracy, formatAcc, MIN_ACC_SAMPLE, MIN_SAMPLE, pct, score, type Row } from "../lib/stats";
 import { ResultBar, scoreColor } from "./ResultBar";
 
-type SortKey = "group" | "games" | "wins" | "draws" | "losses" | "score";
+type SortKey = "group" | "games" | "wins" | "draws" | "losses" | "score" | "acc";
 type Sort = { key: SortKey; dir: "asc" | "desc" };
 
 const sortValue: Record<SortKey, (r: Row) => number> = {
@@ -12,7 +12,27 @@ const sortValue: Record<SortKey, (r: Row) => number> = {
   draws: (r) => pct(r.draws, r.games),
   losses: (r) => pct(r.losses, r.games),
   score: (r) => score(r),
+  acc: (r) => avgAccuracy(r) ?? -1, // рядки без Game Review — в кінці при сортуванні за спаданням
 };
+
+function accTitle(r: Row) {
+  return r.analyzedGames
+    ? `Середня точність по ${r.analyzedGames} проаналізованих іграх із ${r.games}`
+    : `Немає партій із Game Review (усього ігор: ${r.games})`;
+}
+
+/** Середня точність + кількість проаналізованих партій; мала вибірка приглушена. */
+function Accuracy({ r }: { r: Row }) {
+  const acc = avgAccuracy(r);
+  if (acc === null) return <span className="text-slate-300">—</span>;
+  const small = r.analyzedGames < MIN_ACC_SAMPLE;
+  return (
+    <>
+      <span className={small ? "text-slate-400" : "font-medium text-slate-700"}>{formatAcc(acc)}%</span>
+      <span className="ml-1 text-xs text-slate-400">({r.analyzedGames})</span>
+    </>
+  );
+}
 
 function SortHeader({
   k,
@@ -128,7 +148,7 @@ export function StatsTable({
     <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
       {/* Десктоп / планшет */}
       <div className="hidden overflow-x-auto md:block">
-        <table className="w-full text-sm">
+        <table className="w-full min-w-[760px] text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
             <tr>
               <SortHeader k="group" label={groupLabel} sort={sort} onSort={onSort} align="left" />
@@ -140,6 +160,7 @@ export function StatsTable({
               <SortHeader k="draws" label="Нічиї" sort={sort} onSort={onSort} />
               <SortHeader k="losses" label="Поразки" sort={sort} onSort={onSort} />
               <SortHeader k="score" label="Score" sort={sort} onSort={onSort} />
+              <SortHeader k="acc" label="Точність" sort={sort} onSort={onSort} />
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -159,6 +180,9 @@ export function StatsTable({
                   <Cell n={r.losses} total={r.games} className="text-rose-600" />
                   <td className={`px-3 py-2.5 text-right font-semibold tabular-nums ${r.games ? scoreColor(s) : "text-slate-300"}`}>
                     {r.games ? `${s.toFixed(1)}%` : "—"}
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums" title={accTitle(r)}>
+                    <Accuracy r={r} />
                   </td>
                 </tr>
               );
@@ -188,6 +212,7 @@ export function StatsTable({
             <option value="games:desc">Кількість ігор ↓</option>
             <option value="score:desc">Score ↓</option>
             <option value="score:asc">Score ↑</option>
+            <option value="acc:desc">Точність ↓</option>
           </select>
         </div>
         <ul className="divide-y divide-slate-100">
@@ -207,7 +232,12 @@ export function StatsTable({
                   <ResultBar wins={r.wins} draws={r.draws} losses={r.losses} />
                 </div>
                 <div className="mt-1.5 flex justify-between text-xs tabular-nums text-slate-500">
-                  <span>{r.games} ігор</span>
+                  <span>
+                    {r.games} ігор
+                    <span className="ml-2" title={accTitle(r)}>
+                      · Точн. <Accuracy r={r} />
+                    </span>
+                  </span>
                   <span>
                     <span className="text-emerald-600">{r.wins}W</span> · <span>{r.draws}D</span> ·{" "}
                     <span className="text-rose-600">{r.losses}L</span>

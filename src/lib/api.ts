@@ -15,6 +15,8 @@ export interface Game {
   rated: boolean;
   white: Side;
   black: Side;
+  /** Точність із Game Review; є лише в проаналізованих партіях. */
+  accuracies?: { white?: number; black?: number };
 }
 
 export type Period = "7d" | "30d" | "90d" | "1y" | "all";
@@ -129,6 +131,7 @@ function slimGame(g: Game): Game {
     rated: g.rated,
     white: { username: g.white.username, rating: g.white.rating, result: g.white.result },
     black: { username: g.black.username, rating: g.black.rating, result: g.black.result },
+    ...(g.accuracies ? { accuracies: { white: g.accuracies.white, black: g.accuracies.black } } : {}),
   };
 }
 

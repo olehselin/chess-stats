@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import {
   browserTimeZone,
+  formatAcc,
   MIN_SAMPLE,
   score,
   timeOfDay,
@@ -100,6 +101,11 @@ function HourlyChart({ hours }: { hours: Tally[] }) {
                     <div className="text-slate-300">
                       {h.wins}W · {h.draws}D · {h.losses}L
                     </div>
+                    {h.analyzedGames > 0 && (
+                      <div className="text-slate-300">
+                        Точність {formatAcc(h.accSum / h.analyzedGames)}% · {h.analyzedGames} з Game Review
+                      </div>
+                    )}
                   </>
                 ) : (
                   <div className="text-slate-300">Немає ігор</div>

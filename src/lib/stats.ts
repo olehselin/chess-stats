@@ -43,15 +43,41 @@ export interface Tally {
   wins: number;
   draws: number;
   losses: number;
+  /** Скільки партій мають Game Review (валідну точність). */
+  analyzedGames: number;
+  /** Сума точності по проаналізованих партіях. */
+  accSum: number;
 }
 
-export const emptyTally = (): Tally => ({ games: 0, wins: 0, draws: 0, losses: 0 });
+export const emptyTally = (): Tally => ({ games: 0, wins: 0, draws: 0, losses: 0, analyzedGames: 0, accSum: 0 });
 
-function add(t: Tally, o: Outcome) {
+/** Мінімум проаналізованих партій, щоб середня точність не вважалась малою вибіркою. */
+export const MIN_ACC_SAMPLE = 3;
+
+export function isValidAccuracy(acc: unknown): acc is number {
+  return typeof acc === "number" && !Number.isNaN(acc) && acc > 0;
+}
+
+export function addGame(t: Tally, g: Pick<PlayerGame, "outcome" | "accuracy">) {
   t.games++;
-  if (o === "win") t.wins++;
-  else if (o === "draw") t.draws++;
+  if (g.outcome === "win") t.wins++;
+  else if (g.outcome === "draw") t.draws++;
   else t.losses++;
+  // Партії без Game Review у середнє не входять (і не рахуються як 0%).
+  if (g.accuracy !== null) {
+    t.analyzedGames++;
+    t.accSum += g.accuracy;
+  }
+}
+
+/** Відсоток з 1 знаком, округлення «як у школі» (98.85 → "98.9", а не "98.8" через похибку float). */
+export function formatAcc(x: number): string {
+  return (Math.round(Number((x * 10).toPrecision(12))) / 10).toFixed(1);
+}
+
+/** Середня точність або null, якщо проаналізованих партій немає. */
+export function avgAccuracy(t: Tally): number | null {
+  return t.analyzedGames ? t.accSum / t.analyzedGames : null;
 }
 
 export function score(t: Tally): number {
@@ -64,11 +90,14 @@ export function pct(n: number, total: number): number {
 
 /** Партія з погляду обраного гравця, уже після спільних фільтрів. */
 export interface PlayerGame {
+  url: string;
   endTime: number; // unix seconds
   ownRating: number;
   oppRating: number;
   oppUsername: string; // у нижньому регістрі
   outcome: Outcome;
+  /** Точність гравця з Game Review або null, якщо партію не аналізували. */
+  accuracy: number | null;
 }
 
 export function filterGames(games: Game[], username: string, f: Filters, now = Date.now()): PlayerGame[] {
@@ -93,12 +122,15 @@ export function filterGames(games: Game[], username: string, f: Filters, now = D
     const opp = isWhite ? g.black : g.white;
     if (typeof opp.rating !== "number") continue;
 
+    const acc = isWhite ? g.accuracies?.white : g.accuracies?.black;
     out.push({
+      url: g.url,
       endTime: g.end_time,
       ownRating: mine.rating,
       oppRating: opp.rating,
       oppUsername: opp.username.toLowerCase(),
       outcome: toOutcome(mine.result),
+      accuracy: isValidAccuracy(acc) ? acc : null,
     });
   }
   return out;
@@ -107,21 +139,33 @@ export function filterGames(games: Game[], username: string, f: Filters, now = D
 export interface Summary extends Tally {
   avgOpponent: number | null;
   avgOwn: number | null;
+  /** Партія з найвищою точністю (за рівності — вищий рейтинг суперника, потім новіша). */
+  bestAccuracyGame: (PlayerGame & { accuracy: number }) | null;
 }
 
 export function summarize(games: PlayerGame[]): Summary {
   const t = emptyTally();
   let opp = 0;
   let own = 0;
+  let best: (PlayerGame & { accuracy: number }) | null = null;
   for (const g of games) {
-    add(t, g.outcome);
+    addGame(t, g);
     opp += g.oppRating;
     own += g.ownRating;
+    if (g.accuracy !== null) {
+      const better =
+        !best ||
+        g.accuracy > best.accuracy ||
+        (g.accuracy === best.accuracy &&
+          (g.oppRating > best.oppRating || (g.oppRating === best.oppRating && g.endTime > best.endTime)));
+      if (better) best = g as PlayerGame & { accuracy: number };
+    }
   }
   return {
     ...t,
     avgOpponent: t.games ? Math.round(opp / t.games) : null,
     avgOwn: t.games ? Math.round(own / t.games) : null,
+    bestAccuracyGame: best,
   };
 }
 
@@ -143,7 +187,7 @@ export function ratingRows(games: PlayerGame[], step: Step): Row[] {
       r = { id: String(from), label: `${from}–${from + step - 1}`, order: from, ...emptyTally() };
       map.set(from, r);
     }
-    add(r, g.outcome);
+    addGame(r, g);
   }
   return [...map.values()];
 }
@@ -189,8 +233,8 @@ export function timeOfDay(games: PlayerGame[], dayFilter: DayFilter): TimeOfDay 
     if (dayFilter === "weekdays" && weekend) continue;
     if (dayFilter === "weekends" && !weekend) continue;
     const h = d.getHours();
-    add(slots[slotIndex(h)], g.outcome);
-    add(hours[h], g.outcome);
+    addGame(slots[slotIndex(h)], g);
+    addGame(hours[h], g);
     total++;
   }
   return { slots, hours, total };
