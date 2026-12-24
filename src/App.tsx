@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Controls } from "./components/Controls";
+import { Logo } from "./components/Logo";
 import { Notice, ProgressBar } from "./components/Notice";
 import { RatingTab } from "./components/RatingTab";
 import { Summary } from "./components/Summary";
@@ -20,6 +21,9 @@ function writeUserToUrl(user: string, push: boolean) {
   if (url.href === window.location.href) return;
   window.history[push ? "pushState" : "replaceState"](null, "", url);
 }
+
+const APP_NAME = "PrimeMove";
+const APP_TITLE = `${APP_NAME} — Chess.com Analytics`;
 
 type Tab = "rating" | "time";
 
@@ -62,7 +66,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    document.title = username ? `${username} — статистика Chess.com` : "Chess.com: статистика проти рейтингів";
+    document.title = username ? `${username} — PrimeMove` : APP_TITLE;
   }, [username]);
 
   const games = useMemo(
@@ -95,13 +99,14 @@ export default function App() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:py-10">
-      <header className="mb-6">
-        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-          <span aria-hidden>♞ </span>Результати проти суперників за рейтингом
-        </h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Перемоги, нічиї та поразки гравця Chess.com, згруповані за рейтингом суперника. Дані з публічного API.
-        </p>
+      <header className="mb-6 flex items-center gap-3">
+        <Logo className="h-10 w-10 shrink-0 sm:h-11 sm:w-11" />
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold leading-tight tracking-tight sm:text-3xl">{APP_NAME}</h1>
+          <p className="text-sm text-slate-500">
+            Ваші результати проти суперників різного рейтингу й найкращий час для гри · дані Chess.com
+          </p>
+        </div>
       </header>
 
       <form onSubmit={submit} className="mb-5 flex flex-col gap-2 sm:flex-row">
