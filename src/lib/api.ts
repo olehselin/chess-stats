@@ -185,7 +185,14 @@ export async function loadGames(
   period: Period,
   onProgress: (p: Progress) => void,
   signal?: AbortSignal,
-): Promise<{ games: Game[]; archivesTotal: number }> {
+  force = false,
+): Promise<{ games: Game[]; archivesTotal: number; updatedAt: number }> {
+  const key = username.toLowerCase();
+  if (force) {
+    // Примусове оновлення: перезапитуємо список архівів і поточний місяць (минулі місяці вже не змінюються).
+    archiveListCache.delete(key);
+    for (const url of monthCache.keys()) if (isCurrentMonth(url) && url.toLowerCase().includes(`/player/${key}/`)) monthCache.delete(url);
+  }
   const all = await getArchiveList(username, signal);
   const needed = selectArchives(all, period).slice().reverse(); // новіші першими
   const total = needed.length;
@@ -212,7 +219,12 @@ export async function loadGames(
 
   const games: Game[] = [];
   for (const url of needed) games.push(...(results.get(url) ?? []));
-  return { games, archivesTotal: all.length };
+
+  // Актуальність даних: коли востаннє отримано список архівів і поточний місяць.
+  let updatedAt = archiveListCache.get(key)?.at ?? Date.now();
+  const newest = needed[0];
+  if (newest && isCurrentMonth(newest)) updatedAt = Math.min(updatedAt, monthCache.get(newest)?.at ?? Date.now());
+  return { games, archivesTotal: all.length, updatedAt };
 }
 
 export function cachedMonthsCount() {

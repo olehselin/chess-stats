@@ -6,6 +6,7 @@ import { Notice, ProgressBar } from "./components/Notice";
 import { RatingTab } from "./components/RatingTab";
 import { Summary } from "./components/Summary";
 import { TimeOfDayTab } from "./components/TimeOfDayTab";
+import { UpdatedAt } from "./components/UpdatedAt";
 import { DEFAULT_FILTERS, filterGames, summarize, type Filters } from "./lib/stats";
 import { useGames } from "./lib/useGames";
 
@@ -176,7 +177,7 @@ export default function App() {
 
         {state.status === "ready" && stats && games && (
           <>
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div className="flex flex-wrap items-start justify-between gap-2">
               <h2 className="text-lg font-semibold">
                 <a
                   href={`https://www.chess.com/member/${username}`}
@@ -190,11 +191,14 @@ export default function App() {
                   · {filters.timeClass[0].toUpperCase() + filters.timeClass.slice(1)} · {PERIOD_TEXT[filters.period]}
                 </span>
               </h2>
-              {filters.period !== "all" && state.archivesTotal > 0 && (
-                <span className="text-xs text-slate-400">
-                  Завантажено лише потрібні місяці. Повна історія — «Весь час».
-                </span>
-              )}
+              <div className="flex flex-col gap-1 sm:items-end">
+                <UpdatedAt at={state.updatedAt} onRefresh={() => setReloadKey((k) => k + 1)} />
+                {filters.period !== "all" && state.archivesTotal > 0 && (
+                  <span className="text-xs text-slate-400">
+                    Завантажено лише потрібні місяці. Повна історія — «Весь час».
+                  </span>
+                )}
+              </div>
             </div>
 
             {stats.games > 0 && <Summary stats={stats} />}
