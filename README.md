@@ -14,4 +14,5 @@ npm run build    # статична збірка в dist/
 - `src/lib/stats.ts`: фільтри, розпізнавання результатів, діапазони рейтингу, Score %.
 - `src/lib/countries.ts`: країни суперників — профілі на вимогу, кеш у localStorage, черга по 3 запити, назви через Intl.DisplayNames, emoji-прапори.
 - `src/components/*`: фільтри, картки підсумку, вкладки «За рейтингом», «За часом доби» і «За країнами», стани помилок і прогресу.
+- Прапори на Windows: шрифт-поліфіл `country-flag-emoji-polyfill` (віддається з власної збірки). Графіка прапорів — [Twemoji](https://github.com/twitter/twemoji), CC BY 4.0.
 - `public/favicon.svg`, `src/components/Logo.tsx`: логотип PrimeMove.

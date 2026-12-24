@@ -258,7 +258,11 @@ export function CountryTab({ games }: { games: PlayerGame[] }) {
           <p className="text-xs text-slate-400">
             Враховано {stats.coveredGames} з {games.length} партій — тих, де країну суперника вже визначено. Країна береться
             з поточного профілю суперника. Рядки з менш ніж {MIN_SAMPLE} іграми приглушено й не беруть участі в інсайтах
-            Score %. «Невідомо» — профіль закритий або країну не вказано.
+            Score %. «Невідомо» — профіль закритий або країну не вказано. Прапори:{" "}
+            <a href="https://github.com/twitter/twemoji" target="_blank" rel="noreferrer" className="underline">
+              Twemoji
+            </a>{" "}
+            (CC BY 4.0).
           </p>
         </>
       )}
