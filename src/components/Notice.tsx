@@ -29,15 +29,28 @@ export function Notice({
   );
 }
 
-export function ProgressBar({ progress }: { progress: Progress | null }) {
+export function ProgressBar({
+  progress,
+  format = (p) => `Завантажено ${p.loaded} з ${p.total} місяців`,
+  pending = "Отримую список архівів…",
+  action,
+}: {
+  progress: Progress | null;
+  format?: (p: Progress) => string;
+  pending?: string;
+  action?: React.ReactNode;
+}) {
   const p = progress && progress.total ? (progress.loaded / progress.total) * 100 : 0;
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div className="mb-2 flex justify-between text-sm">
+      <div className="mb-2 flex items-center justify-between gap-3 text-sm">
         <span className="font-medium">
-          {progress ? `Завантажено ${progress.loaded} з ${progress.total} місяців` : "Отримую список архівів…"}
+          {progress ? format(progress) : pending}
         </span>
-        {progress && progress.total > 0 && <span className="tabular-nums text-slate-500">{p.toFixed(0)}%</span>}
+        <span className="flex items-center gap-3">
+          {progress && progress.total > 0 && <span className="tabular-nums text-slate-500">{p.toFixed(0)}%</span>}
+          {action}
+        </span>
       </div>
       <div className="h-2 overflow-hidden rounded-full bg-slate-100">
         <div

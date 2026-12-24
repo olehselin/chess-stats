@@ -67,6 +67,7 @@ export interface PlayerGame {
   endTime: number; // unix seconds
   ownRating: number;
   oppRating: number;
+  oppUsername: string; // у нижньому регістрі
   outcome: Outcome;
 }
 
@@ -96,6 +97,7 @@ export function filterGames(games: Game[], username: string, f: Filters, now = D
       endTime: g.end_time,
       ownRating: mine.rating,
       oppRating: opp.rating,
+      oppUsername: opp.username.toLowerCase(),
       outcome: toOutcome(mine.result),
     });
   }
@@ -128,6 +130,7 @@ export interface Row extends Tally {
   id: string;
   label: string;
   sublabel?: string;
+  icon?: string; // напр. прапор країни
   order: number; // природний порядок групи
 }
 

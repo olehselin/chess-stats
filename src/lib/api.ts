@@ -43,20 +43,20 @@ export class ApiError extends Error {
   }
 }
 
-const BASE = "https://api.chess.com/pub/player";
+export const BASE = "https://api.chess.com/pub/player";
 const CONCURRENCY = 3;
 const PAUSE_MS = 150;
 const MAX_RETRIES = 3;
 const ARCHIVE_LIST_TTL = 10 * 60 * 1000;
 const CURRENT_MONTH_TTL = 5 * 60 * 1000;
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-function isAbort(e: unknown) {
+export function isAbort(e: unknown) {
   return e instanceof DOMException && e.name === "AbortError";
 }
 
-async function fetchJson<T>(url: string, signal?: AbortSignal): Promise<T> {
+export async function fetchJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     let res: Response;
     try {

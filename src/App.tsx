@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Controls } from "./components/Controls";
+import { CountryTab } from "./components/CountryTab";
 import { Logo } from "./components/Logo";
 import { Notice, ProgressBar } from "./components/Notice";
 import { RatingTab } from "./components/RatingTab";
@@ -25,15 +26,17 @@ function writeUserToUrl(user: string, push: boolean) {
 const APP_NAME = "PrimeMove";
 const APP_TITLE = `${APP_NAME} — Chess.com Analytics`;
 
-type Tab = "rating" | "time";
+type Tab = "rating" | "time" | "country";
 
 function readTabFromUrl(): Tab {
-  return new URLSearchParams(window.location.search).get("tab") === "time" ? "time" : "rating";
+  const t = new URLSearchParams(window.location.search).get("tab");
+  return t === "time" || t === "country" ? t : "rating";
 }
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "rating", label: "За рейтингом суперника" },
   { id: "time", label: "За часом доби" },
+  { id: "country", label: "За країнами" },
 ];
 
 const PERIOD_TEXT: Record<Filters["period"], string> = {
@@ -195,7 +198,7 @@ export default function App() {
             </div>
 
             {stats.games > 0 && <Summary stats={stats} />}
-            <div role="tablist" aria-label="Розріз статистики" className="flex gap-1 border-b border-slate-200">
+            <div role="tablist" aria-label="Розріз статистики" className="-mx-4 flex gap-1 overflow-x-auto border-b border-slate-200 px-4 sm:mx-0 sm:px-0">
               {TABS.map((t) => {
                 const active = t.id === tab;
                 return (
@@ -204,7 +207,7 @@ export default function App() {
                     role="tab"
                     aria-selected={active}
                     onClick={() => switchTab(t.id)}
-                    className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium transition sm:px-4 ${
+                    className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition sm:px-4 ${
                       active
                         ? "border-emerald-600 text-slate-900"
                         : "border-transparent text-slate-500 hover:text-slate-800"
@@ -226,8 +229,14 @@ export default function App() {
                 </Notice>
               ) : tab === "rating" ? (
                 <RatingTab games={games} />
-              ) : (
+              ) : tab === "time" ? (
                 <TimeOfDayTab games={games} isDaily={false} />
+              ) : null}
+              {/* Вкладка країн лишається змонтованою, щоб завантаження профілів не переривалось при перемиканні вкладок */}
+              {stats.games > 0 && (
+                <div hidden={tab !== "country"}>
+                  <CountryTab games={games} />
+                </div>
               )}
             </div>
           </>

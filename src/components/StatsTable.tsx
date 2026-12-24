@@ -24,10 +24,17 @@ function SortHeader({
   k: SortKey;
   label: string;
   sort: Sort;
-  onSort: (k: SortKey) => void;
+  onSort: ((k: SortKey) => void) | null;
   align?: "left" | "right";
 }) {
   const active = sort.key === k;
+  if (!onSort) {
+    return (
+      <th scope="col" className={`px-3 py-2.5 font-medium ${align === "right" ? "text-right" : "text-left"}`}>
+        {label}
+      </th>
+    );
+  }
   return (
     <th
       scope="col"
@@ -71,6 +78,11 @@ function SmallBadge() {
 function GroupLabel({ r }: { r: Row }) {
   return (
     <>
+      {r.icon && (
+        <span className="mr-2 inline-block w-5 text-center" aria-hidden>
+          {r.icon}
+        </span>
+      )}
       <span className="font-medium tabular-nums">{r.label}</span>
       {r.sublabel && <span className="ml-2 text-xs tabular-nums text-slate-400">{r.sublabel}</span>}
       {r.games > 0 && r.games < MIN_SAMPLE && <SmallBadge />}
@@ -83,28 +95,33 @@ export function StatsTable({
   groupLabel,
   defaultDir = "desc",
   groupSortLabels = ["↓", "↑"],
+  externalOrder = false,
 }: {
   rows: Row[];
   groupLabel: string;
   /** Напрям сортування групи за замовчуванням (рейтинг — від вищого, час — природний порядок). */
   defaultDir?: "asc" | "desc";
   groupSortLabels?: [string, string];
+  /** Рядки вже впорядковані ззовні: заголовки без сортування, без мобільного селекта. */
+  externalOrder?: boolean;
 }) {
   const [sort, setSort] = useState<Sort>({ key: "group", dir: defaultDir });
 
   const sorted = useMemo(() => {
+    if (externalOrder) return rows;
     const fn = sortValue[sort.key];
     const m = sort.dir === "asc" ? 1 : -1;
     return [...rows].sort((a, b) => (fn(a) - fn(b)) * m || a.order - b.order);
-  }, [rows, sort]);
+  }, [rows, sort, externalOrder]);
 
-  const onSort = (key: SortKey) =>
+  const handleSort = (key: SortKey) =>
     setSort((s) =>
       s.key === key
         ? { key, dir: s.dir === "asc" ? "desc" : "asc" }
         : { key, dir: key === "group" ? defaultDir : "desc" },
     );
 
+  const onSort = externalOrder ? null : handleSort;
   const dim = (r: Row) => (r.games < MIN_SAMPLE ? "opacity-50" : "");
 
   return (
@@ -152,7 +169,7 @@ export function StatsTable({
 
       {/* Телефон */}
       <div className="md:hidden">
-        <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-500">
+        <div className={`${externalOrder ? "hidden" : "flex"} items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-500`}>
           <span>Сортування</span>
           <select
             value={`${sort.key}:${sort.dir}`}
