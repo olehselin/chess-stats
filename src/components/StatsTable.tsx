@@ -1,18 +1,17 @@
 import { useMemo, useState } from "react";
-import { pct, score, type Bucket } from "../lib/stats";
+import { MIN_SAMPLE, pct, score, type Row } from "../lib/stats";
 import { ResultBar, scoreColor } from "./ResultBar";
 
-const MIN_SAMPLE = 5;
+type SortKey = "group" | "games" | "wins" | "draws" | "losses" | "score";
+type Sort = { key: SortKey; dir: "asc" | "desc" };
 
-type SortKey = "range" | "games" | "wins" | "draws" | "losses" | "score";
-
-const sortValue: Record<SortKey, (b: Bucket) => number> = {
-  range: (b) => b.from,
-  games: (b) => b.games,
-  wins: (b) => pct(b.wins, b.games),
-  draws: (b) => pct(b.draws, b.games),
-  losses: (b) => pct(b.losses, b.games),
-  score: (b) => score(b),
+const sortValue: Record<SortKey, (r: Row) => number> = {
+  group: (r) => r.order,
+  games: (r) => r.games,
+  wins: (r) => pct(r.wins, r.games),
+  draws: (r) => pct(r.draws, r.games),
+  losses: (r) => pct(r.losses, r.games),
+  score: (r) => score(r),
 };
 
 function SortHeader({
@@ -24,7 +23,7 @@ function SortHeader({
 }: {
   k: SortKey;
   label: string;
-  sort: { key: SortKey; dir: "asc" | "desc" };
+  sort: Sort;
   onSort: (k: SortKey) => void;
   align?: "left" | "right";
 }) {
@@ -69,17 +68,44 @@ function SmallBadge() {
   );
 }
 
-export function StatsTable({ buckets }: { buckets: Bucket[] }) {
-  const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" }>({ key: "range", dir: "desc" });
+function GroupLabel({ r }: { r: Row }) {
+  return (
+    <>
+      <span className="font-medium tabular-nums">{r.label}</span>
+      {r.sublabel && <span className="ml-2 text-xs tabular-nums text-slate-400">{r.sublabel}</span>}
+      {r.games > 0 && r.games < MIN_SAMPLE && <SmallBadge />}
+    </>
+  );
+}
 
-  const rows = useMemo(() => {
+export function StatsTable({
+  rows,
+  groupLabel,
+  defaultDir = "desc",
+  groupSortLabels = ["↓", "↑"],
+}: {
+  rows: Row[];
+  groupLabel: string;
+  /** Напрям сортування групи за замовчуванням (рейтинг — від вищого, час — природний порядок). */
+  defaultDir?: "asc" | "desc";
+  groupSortLabels?: [string, string];
+}) {
+  const [sort, setSort] = useState<Sort>({ key: "group", dir: defaultDir });
+
+  const sorted = useMemo(() => {
     const fn = sortValue[sort.key];
     const m = sort.dir === "asc" ? 1 : -1;
-    return [...buckets].sort((a, b) => (fn(a) - fn(b)) * m || b.from - a.from);
-  }, [buckets, sort]);
+    return [...rows].sort((a, b) => (fn(a) - fn(b)) * m || a.order - b.order);
+  }, [rows, sort]);
 
   const onSort = (key: SortKey) =>
-    setSort((s) => (s.key === key ? { key, dir: s.dir === "asc" ? "desc" : "asc" } : { key, dir: "desc" }));
+    setSort((s) =>
+      s.key === key
+        ? { key, dir: s.dir === "asc" ? "desc" : "asc" }
+        : { key, dir: key === "group" ? defaultDir : "desc" },
+    );
+
+  const dim = (r: Row) => (r.games < MIN_SAMPLE ? "opacity-50" : "");
 
   return (
     <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
@@ -88,7 +114,7 @@ export function StatsTable({ buckets }: { buckets: Bucket[] }) {
         <table className="w-full text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
             <tr>
-              <SortHeader k="range" label="Рейтинг суперника" sort={sort} onSort={onSort} align="left" />
+              <SortHeader k="group" label={groupLabel} sort={sort} onSort={onSort} align="left" />
               <SortHeader k="games" label="Ігор" sort={sort} onSort={onSort} />
               <th scope="col" className="w-[22%] px-3 py-2.5 text-left font-medium">
                 W / D / L
@@ -100,24 +126,22 @@ export function StatsTable({ buckets }: { buckets: Bucket[] }) {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {rows.map((b) => {
-              const small = b.games < MIN_SAMPLE;
-              const s = score(b);
+            {sorted.map((r) => {
+              const s = score(r);
               return (
-                <tr key={b.from} className={`transition hover:bg-slate-50 ${small ? "opacity-50" : ""}`}>
-                  <td className="whitespace-nowrap px-3 py-2.5 font-medium tabular-nums">
-                    {b.from}–{b.to}
-                    {small && <SmallBadge />}
+                <tr key={r.id} className={`transition hover:bg-slate-50 ${dim(r)}`}>
+                  <td className="whitespace-nowrap px-3 py-2.5">
+                    <GroupLabel r={r} />
                   </td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">{b.games}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">{r.games}</td>
                   <td className="px-3 py-2.5">
-                    <ResultBar wins={b.wins} draws={b.draws} losses={b.losses} />
+                    <ResultBar wins={r.wins} draws={r.draws} losses={r.losses} />
                   </td>
-                  <Cell n={b.wins} total={b.games} className="text-emerald-600" />
-                  <Cell n={b.draws} total={b.games} className="text-slate-500" />
-                  <Cell n={b.losses} total={b.games} className="text-rose-600" />
-                  <td className={`px-3 py-2.5 text-right font-semibold tabular-nums ${scoreColor(s)}`}>
-                    {s.toFixed(1)}%
+                  <Cell n={r.wins} total={r.games} className="text-emerald-600" />
+                  <Cell n={r.draws} total={r.games} className="text-slate-500" />
+                  <Cell n={r.losses} total={r.games} className="text-rose-600" />
+                  <td className={`px-3 py-2.5 text-right font-semibold tabular-nums ${r.games ? scoreColor(s) : "text-slate-300"}`}>
+                    {r.games ? `${s.toFixed(1)}%` : "—"}
                   </td>
                 </tr>
               );
@@ -138,34 +162,38 @@ export function StatsTable({ buckets }: { buckets: Bucket[] }) {
             }}
             className="rounded-md border border-slate-200 bg-white px-2 py-1 text-sm text-slate-700"
           >
-            <option value="range:desc">Рейтинг ↓</option>
-            <option value="range:asc">Рейтинг ↑</option>
+            <option value={`group:${defaultDir}`}>
+              {groupLabel} {groupSortLabels[0]}
+            </option>
+            <option value={`group:${defaultDir === "desc" ? "asc" : "desc"}`}>
+              {groupLabel} {groupSortLabels[1]}
+            </option>
             <option value="games:desc">Кількість ігор ↓</option>
             <option value="score:desc">Score ↓</option>
             <option value="score:asc">Score ↑</option>
           </select>
         </div>
         <ul className="divide-y divide-slate-100">
-          {rows.map((b) => {
-            const small = b.games < MIN_SAMPLE;
-            const s = score(b);
+          {sorted.map((r) => {
+            const s = score(r);
             return (
-              <li key={b.from} className={`px-3 py-3 ${small ? "opacity-50" : ""}`}>
+              <li key={r.id} className={`px-3 py-3 ${dim(r)}`}>
                 <div className="flex items-baseline justify-between">
-                  <div className="font-medium tabular-nums">
-                    {b.from}–{b.to}
-                    {small && <SmallBadge />}
+                  <div>
+                    <GroupLabel r={r} />
                   </div>
-                  <div className={`font-semibold tabular-nums ${scoreColor(s)}`}>{s.toFixed(1)}%</div>
+                  <div className={`font-semibold tabular-nums ${r.games ? scoreColor(s) : "text-slate-300"}`}>
+                    {r.games ? `${s.toFixed(1)}%` : "—"}
+                  </div>
                 </div>
                 <div className="mt-2">
-                  <ResultBar wins={b.wins} draws={b.draws} losses={b.losses} />
+                  <ResultBar wins={r.wins} draws={r.draws} losses={r.losses} />
                 </div>
                 <div className="mt-1.5 flex justify-between text-xs tabular-nums text-slate-500">
-                  <span>{b.games} ігор</span>
+                  <span>{r.games} ігор</span>
                   <span>
-                    <span className="text-emerald-600">{b.wins}W</span> ·{" "}
-                    <span>{b.draws}D</span> · <span className="text-rose-600">{b.losses}L</span>
+                    <span className="text-emerald-600">{r.wins}W</span> · <span>{r.draws}D</span> ·{" "}
+                    <span className="text-rose-600">{r.losses}L</span>
                   </span>
                 </div>
               </li>

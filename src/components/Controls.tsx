@@ -1,12 +1,12 @@
 import type { Period } from "../lib/api";
-import type { ColorFilter, Filters, Step, TimeClass } from "../lib/stats";
+import type { ColorFilter, Filters, TimeClass } from "../lib/stats";
 
-interface Option<T> {
+export interface Option<T> {
   value: T;
   label: string;
 }
 
-function Segmented<T extends string | number>({
+export function Segmented<T extends string | number>({
   label,
   value,
   options,
@@ -64,11 +64,6 @@ const COLORS: Option<ColorFilter>[] = [
   { value: "black", label: "Чорні" },
 ];
 
-const STEPS: Option<Step>[] = [
-  { value: 100, label: "100" },
-  { value: 50, label: "50" },
-];
-
 export function Controls({ filters, onChange }: { filters: Filters; onChange: (f: Filters) => void }) {
   const set = <K extends keyof Filters>(k: K, v: Filters[K]) => onChange({ ...filters, [k]: v });
   return (
@@ -81,7 +76,6 @@ export function Controls({ filters, onChange }: { filters: Filters; onChange: (f
         onChange={(v) => set("timeClass", v)}
       />
       <Segmented label="Колір" value={filters.color} options={COLORS} onChange={(v) => set("color", v)} />
-      <Segmented label="Крок рейтингу" value={filters.step} options={STEPS} onChange={(v) => set("step", v)} />
       <label className="flex cursor-pointer select-none items-center gap-2 pb-2 text-sm font-medium text-slate-700">
         <input
           type="checkbox"

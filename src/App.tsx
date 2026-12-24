@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { Controls } from "./components/Controls";
 import { Notice, ProgressBar } from "./components/Notice";
-import { StatsTable } from "./components/StatsTable";
+import { RatingTab } from "./components/RatingTab";
 import { Summary } from "./components/Summary";
-import { computeStats, DEFAULT_FILTERS, type Filters } from "./lib/stats";
+import { TimeOfDayTab } from "./components/TimeOfDayTab";
+import { DEFAULT_FILTERS, filterGames, summarize, type Filters } from "./lib/stats";
 import { useGames } from "./lib/useGames";
 
 const USERNAME_RE = /^[a-z0-9_-]{3,25}$/i;
@@ -20,6 +21,17 @@ function writeUserToUrl(user: string, push: boolean) {
   window.history[push ? "pushState" : "replaceState"](null, "", url);
 }
 
+type Tab = "rating" | "time";
+
+function readTabFromUrl(): Tab {
+  return new URLSearchParams(window.location.search).get("tab") === "time" ? "time" : "rating";
+}
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: "rating", label: "За рейтингом суперника" },
+  { id: "time", label: "За часом доби" },
+];
+
 const PERIOD_TEXT: Record<Filters["period"], string> = {
   "7d": "за останні 7 днів",
   "30d": "за останні 30 днів",
@@ -34,6 +46,7 @@ export default function App() {
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
   const [inputError, setInputError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [tab, setTab] = useState<Tab>(readTabFromUrl);
 
   const state = useGames(username, filters.period, reloadKey);
 
@@ -42,6 +55,7 @@ export default function App() {
       const u = readUserFromUrl();
       setInput(u);
       setUsername(u);
+      setTab(readTabFromUrl());
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
@@ -51,10 +65,19 @@ export default function App() {
     document.title = username ? `${username} — статистика Chess.com` : "Chess.com: статистика проти рейтингів";
   }, [username]);
 
-  const stats = useMemo(
-    () => (state.status === "ready" ? computeStats(state.games, username, filters) : null),
+  const games = useMemo(
+    () => (state.status === "ready" ? filterGames(state.games, username, filters) : null),
     [state, username, filters],
   );
+  const stats = useMemo(() => (games ? summarize(games) : null), [games]);
+
+  const switchTab = (t: Tab) => {
+    setTab(t);
+    const url = new URL(window.location.href);
+    if (t === "rating") url.searchParams.delete("tab");
+    else url.searchParams.set("tab", t);
+    window.history.replaceState(null, "", url);
+  };
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -143,7 +166,7 @@ export default function App() {
           </Notice>
         )}
 
-        {state.status === "ready" && stats && (
+        {state.status === "ready" && stats && games && (
           <>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="text-lg font-semibold">
@@ -166,22 +189,42 @@ export default function App() {
               )}
             </div>
 
-            {stats.games === 0 ? (
-              <Notice tone="info" title="Немає ігор за обраними фільтрами">
-                {state.archivesTotal === 0
-                  ? "У цього гравця ще немає зіграних партій."
-                  : "Спробуйте збільшити період, змінити контроль часу або колір чи вимкнути «Тільки рейтингові»."}
-              </Notice>
-            ) : (
-              <>
-                <Summary stats={stats} />
-                <StatsTable buckets={stats.buckets} />
-                <p className="text-xs text-slate-400">
-                  Діапазон визначається рейтингом суперника на момент партії. Рядки з менш ніж 5 іграми приглушено.
-                  Score = (перемоги + ½ нічиї) / ігри.
-                </p>
-              </>
-            )}
+            {stats.games > 0 && <Summary stats={stats} />}
+            <div role="tablist" aria-label="Розріз статистики" className="flex gap-1 border-b border-slate-200">
+              {TABS.map((t) => {
+                const active = t.id === tab;
+                return (
+                  <button
+                    key={t.id}
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => switchTab(t.id)}
+                    className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium transition sm:px-4 ${
+                      active
+                        ? "border-emerald-600 text-slate-900"
+                        : "border-transparent text-slate-500 hover:text-slate-800"
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                );
+              })}
+            </div>
+            <div role="tabpanel">
+              {tab === "time" && filters.timeClass === "daily" ? (
+                <TimeOfDayTab games={games} isDaily />
+              ) : stats.games === 0 ? (
+                <Notice tone="info" title="Немає ігор за обраними фільтрами">
+                  {state.archivesTotal === 0
+                    ? "У цього гравця ще немає зіграних партій."
+                    : "Спробуйте збільшити період, змінити контроль часу або колір чи вимкнути «Тільки рейтингові»."}
+                </Notice>
+              ) : tab === "rating" ? (
+                <RatingTab games={games} />
+              ) : (
+                <TimeOfDayTab games={games} isDaily={false} />
+              )}
+            </div>
           </>
         )}
       </main>

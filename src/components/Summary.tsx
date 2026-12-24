@@ -1,4 +1,4 @@
-import { score, type Stats } from "../lib/stats";
+import { score, type Summary as SummaryData } from "../lib/stats";
 import { ResultBar, scoreColor } from "./ResultBar";
 
 function Card({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
@@ -11,7 +11,7 @@ function Card({ label, children, hint }: { label: string; children: React.ReactN
   );
 }
 
-export function Summary({ stats }: { stats: Stats }) {
+export function Summary({ stats }: { stats: SummaryData }) {
   const s = score(stats);
   return (
     <div className="grid grid-cols-2 gap-3 md:grid-cols-4">

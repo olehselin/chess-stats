@@ -4,13 +4,14 @@ export type Outcome = "win" | "draw" | "loss";
 export type TimeClass = "rapid" | "blitz" | "bullet" | "daily";
 export type ColorFilter = "all" | "white" | "black";
 export type Step = 50 | 100;
+export type DayFilter = "all" | "weekdays" | "weekends";
 
+/** Спільні фільтри для всіх вкладок. */
 export interface Filters {
   period: Period;
   timeClass: TimeClass;
   color: ColorFilter;
   ratedOnly: boolean;
-  step: Step;
 }
 
 export const DEFAULT_FILTERS: Filters = {
@@ -18,8 +19,9 @@ export const DEFAULT_FILTERS: Filters = {
   timeClass: "rapid",
   color: "all",
   ratedOnly: true,
-  step: 100,
 };
+
+export const MIN_SAMPLE = 5;
 
 const DRAW_RESULTS = new Set([
   "agreed",
@@ -43,15 +45,13 @@ export interface Tally {
   losses: number;
 }
 
-export interface Bucket extends Tally {
-  from: number;
-  to: number;
-}
+export const emptyTally = (): Tally => ({ games: 0, wins: 0, draws: 0, losses: 0 });
 
-export interface Stats extends Tally {
-  avgOpponent: number | null;
-  avgOwn: number | null;
-  buckets: Bucket[];
+function add(t: Tally, o: Outcome) {
+  t.games++;
+  if (o === "win") t.wins++;
+  else if (o === "draw") t.draws++;
+  else t.losses++;
 }
 
 export function score(t: Tally): number {
@@ -62,20 +62,19 @@ export function pct(n: number, total: number): number {
   return total ? (n / total) * 100 : 0;
 }
 
-export function computeStats(
-  games: Game[],
-  username: string,
-  f: Filters,
-  now = Date.now(),
-): Stats {
+/** Партія з погляду обраного гравця, уже після спільних фільтрів. */
+export interface PlayerGame {
+  endTime: number; // unix seconds
+  ownRating: number;
+  oppRating: number;
+  outcome: Outcome;
+}
+
+export function filterGames(games: Game[], username: string, f: Filters, now = Date.now()): PlayerGame[] {
   const me = username.toLowerCase();
   const days = PERIOD_DAYS[f.period];
   const cutoffSec = days === null ? -Infinity : (now - days * 86_400_000) / 1000;
-
-  const map = new Map<number, Bucket>();
-  const total: Tally = { games: 0, wins: 0, draws: 0, losses: 0 };
-  let oppSum = 0;
-  let ownSum = 0;
+  const out: PlayerGame[] = [];
 
   for (const g of games) {
     if (g.end_time < cutoffSec) continue;
@@ -93,28 +92,113 @@ export function computeStats(
     const opp = isWhite ? g.black : g.white;
     if (typeof opp.rating !== "number") continue;
 
-    const from = Math.floor(opp.rating / f.step) * f.step;
-    let b = map.get(from);
-    if (!b) {
-      b = { from, to: from + f.step - 1, games: 0, wins: 0, draws: 0, losses: 0 };
-      map.set(from, b);
-    }
-
-    const o = toOutcome(mine.result);
-    for (const t of [b, total]) {
-      t.games++;
-      if (o === "win") t.wins++;
-      else if (o === "draw") t.draws++;
-      else t.losses++;
-    }
-    oppSum += opp.rating;
-    ownSum += mine.rating;
+    out.push({
+      endTime: g.end_time,
+      ownRating: mine.rating,
+      oppRating: opp.rating,
+      outcome: toOutcome(mine.result),
+    });
   }
+  return out;
+}
 
+export interface Summary extends Tally {
+  avgOpponent: number | null;
+  avgOwn: number | null;
+}
+
+export function summarize(games: PlayerGame[]): Summary {
+  const t = emptyTally();
+  let opp = 0;
+  let own = 0;
+  for (const g of games) {
+    add(t, g.outcome);
+    opp += g.oppRating;
+    own += g.ownRating;
+  }
   return {
-    ...total,
-    avgOpponent: total.games ? Math.round(oppSum / total.games) : null,
-    avgOwn: total.games ? Math.round(ownSum / total.games) : null,
-    buckets: [...map.values()],
+    ...t,
+    avgOpponent: t.games ? Math.round(opp / t.games) : null,
+    avgOwn: t.games ? Math.round(own / t.games) : null,
   };
+}
+
+/** Рядок таблиці: будь-яке групування (рейтинг, час доби). */
+export interface Row extends Tally {
+  id: string;
+  label: string;
+  sublabel?: string;
+  order: number; // природний порядок групи
+}
+
+export function ratingRows(games: PlayerGame[], step: Step): Row[] {
+  const map = new Map<number, Row>();
+  for (const g of games) {
+    const from = Math.floor(g.oppRating / step) * step;
+    let r = map.get(from);
+    if (!r) {
+      r = { id: String(from), label: `${from}–${from + step - 1}`, order: from, ...emptyTally() };
+      map.set(from, r);
+    }
+    add(r, g.outcome);
+  }
+  return [...map.values()];
+}
+
+// ---------- час доби ----------
+
+export const TIME_SLOTS = [
+  { id: "morning", label: "Ранок", range: "06:00–11:59", from: 6 },
+  { id: "day", label: "День", range: "12:00–17:59", from: 12 },
+  { id: "evening", label: "Вечір", range: "18:00–23:59", from: 18 },
+  { id: "night", label: "Ніч", range: "00:00–05:59", from: 0 },
+] as const;
+
+function slotIndex(hour: number) {
+  if (hour >= 6 && hour < 12) return 0;
+  if (hour >= 12 && hour < 18) return 1;
+  if (hour >= 18) return 2;
+  return 3;
+}
+
+export interface TimeOfDay {
+  slots: Row[];
+  hours: Tally[]; // 24 елементи, індекс = година
+  total: number;
+}
+
+/** Групує за локальним часом браузера (Date використовує таймзону користувача). */
+export function timeOfDay(games: PlayerGame[], dayFilter: DayFilter): TimeOfDay {
+  const slots: Row[] = TIME_SLOTS.map((s, i) => ({
+    id: s.id,
+    label: s.label,
+    sublabel: s.range,
+    order: i,
+    ...emptyTally(),
+  }));
+  const hours = Array.from({ length: 24 }, emptyTally);
+  let total = 0;
+
+  for (const g of games) {
+    const d = new Date(g.endTime * 1000);
+    const wd = d.getDay(); // 0 = Нд, 6 = Сб
+    const weekend = wd === 0 || wd === 6;
+    if (dayFilter === "weekdays" && weekend) continue;
+    if (dayFilter === "weekends" && !weekend) continue;
+    const h = d.getHours();
+    add(slots[slotIndex(h)], g.outcome);
+    add(hours[h], g.outcome);
+    total++;
+  }
+  return { slots, hours, total };
+}
+
+export function browserTimeZone(): string {
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "локальний час";
+  const offsetMin = -new Date().getTimezoneOffset();
+  const sign = offsetMin >= 0 ? "+" : "−";
+  const abs = Math.abs(offsetMin);
+  const hh = Math.floor(abs / 60);
+  const mm = abs % 60;
+  return `${tz} (UTC${sign}${hh}${mm ? ":" + String(mm).padStart(2, "0") : ""})`;
 }
