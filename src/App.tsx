@@ -1,0 +1,190 @@
+import { useEffect, useMemo, useState } from "react";
+import { Controls } from "./components/Controls";
+import { Notice, ProgressBar } from "./components/Notice";
+import { StatsTable } from "./components/StatsTable";
+import { Summary } from "./components/Summary";
+import { computeStats, DEFAULT_FILTERS, type Filters } from "./lib/stats";
+import { useGames } from "./lib/useGames";
+
+const USERNAME_RE = /^[a-z0-9_-]{3,25}$/i;
+
+function readUserFromUrl() {
+  return (new URLSearchParams(window.location.search).get("user") ?? "").trim().toLowerCase();
+}
+
+function writeUserToUrl(user: string, push: boolean) {
+  const url = new URL(window.location.href);
+  if (user) url.searchParams.set("user", user);
+  else url.searchParams.delete("user");
+  if (url.href === window.location.href) return;
+  window.history[push ? "pushState" : "replaceState"](null, "", url);
+}
+
+const PERIOD_TEXT: Record<Filters["period"], string> = {
+  "7d": "за останні 7 днів",
+  "30d": "за останні 30 днів",
+  "90d": "за останні 90 днів",
+  "1y": "за останній рік",
+  all: "за весь час",
+};
+
+export default function App() {
+  const [input, setInput] = useState(readUserFromUrl);
+  const [username, setUsername] = useState(readUserFromUrl);
+  const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
+  const [inputError, setInputError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const state = useGames(username, filters.period, reloadKey);
+
+  useEffect(() => {
+    const onPop = () => {
+      const u = readUserFromUrl();
+      setInput(u);
+      setUsername(u);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  useEffect(() => {
+    document.title = username ? `${username} — статистика Chess.com` : "Chess.com: статистика проти рейтингів";
+  }, [username]);
+
+  const stats = useMemo(
+    () => (state.status === "ready" ? computeStats(state.games, username, filters) : null),
+    [state, username, filters],
+  );
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const u = input.trim().toLowerCase();
+    if (!USERNAME_RE.test(u)) {
+      setInputError("Нікнейм Chess.com — 3–25 символів: латинські літери, цифри, «_» або «-».");
+      return;
+    }
+    setInputError(null);
+    setInput(u);
+    writeUserToUrl(u, u !== username);
+    if (u === username) setReloadKey((k) => k + 1);
+    else setUsername(u);
+  };
+
+  return (
+    <div className="mx-auto max-w-5xl px-4 py-6 sm:py-10">
+      <header className="mb-6">
+        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+          <span aria-hidden>♞ </span>Результати проти суперників за рейтингом
+        </h1>
+        <p className="mt-1 text-sm text-slate-500">
+          Перемоги, нічиї та поразки гравця Chess.com, згруповані за рейтингом суперника. Дані з публічного API.
+        </p>
+      </header>
+
+      <form onSubmit={submit} className="mb-5 flex flex-col gap-2 sm:flex-row">
+        <div className="flex-1">
+          <label htmlFor="user" className="sr-only">
+            Нікнейм на Chess.com
+          </label>
+          <input
+            id="user"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder="Нікнейм на Chess.com, напр. hikaru"
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            className="w-full rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-base shadow-sm outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+          />
+          {inputError && <p className="mt-1.5 text-sm text-rose-600">{inputError}</p>}
+        </div>
+        <button
+          type="submit"
+          disabled={state.status === "loading"}
+          className="rounded-lg bg-emerald-600 px-5 py-2.5 font-medium text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-60 sm:self-start"
+        >
+          Показати
+        </button>
+      </form>
+
+      <section className="mb-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+        <Controls filters={filters} onChange={setFilters} />
+      </section>
+
+      <main className="space-y-5">
+        {state.status === "idle" && (
+          <Notice tone="info" title="Введіть нікнейм гравця">
+            Статистику можна також відкрити за посиланням виду <code className="rounded bg-slate-100 px-1">?user=нікнейм</code>.
+          </Notice>
+        )}
+
+        {state.status === "loading" && <ProgressBar progress={state.progress} />}
+
+        {state.status === "error" && state.kind === "notfound" && (
+          <Notice tone="warn" title="Гравця не знайдено">
+            Акаунта <b>{username}</b> на Chess.com не існує або він закритий. Перевірте написання нікнейма.
+          </Notice>
+        )}
+
+        {state.status === "error" && state.kind === "api" && (
+          <Notice
+            tone="error"
+            title="Тимчасова помилка API"
+            action={
+              <button
+                onClick={() => setReloadKey((k) => k + 1)}
+                className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700"
+              >
+                Спробувати ще раз
+              </button>
+            }
+          >
+            {state.message} Вже завантажені місяці збережені й не запитуватимуться повторно.
+          </Notice>
+        )}
+
+        {state.status === "ready" && stats && (
+          <>
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-lg font-semibold">
+                <a
+                  href={`https://www.chess.com/member/${username}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="hover:underline"
+                >
+                  {username}
+                </a>{" "}
+                <span className="font-normal text-slate-500">
+                  · {filters.timeClass[0].toUpperCase() + filters.timeClass.slice(1)} · {PERIOD_TEXT[filters.period]}
+                </span>
+              </h2>
+              {filters.period !== "all" && state.archivesTotal > 0 && (
+                <span className="text-xs text-slate-400">
+                  Завантажено лише потрібні місяці. Повна історія — «Весь час».
+                </span>
+              )}
+            </div>
+
+            {stats.games === 0 ? (
+              <Notice tone="info" title="Немає ігор за обраними фільтрами">
+                {state.archivesTotal === 0
+                  ? "У цього гравця ще немає зіграних партій."
+                  : "Спробуйте збільшити період, змінити контроль часу або колір чи вимкнути «Тільки рейтингові»."}
+              </Notice>
+            ) : (
+              <>
+                <Summary stats={stats} />
+                <StatsTable buckets={stats.buckets} />
+                <p className="text-xs text-slate-400">
+                  Діапазон визначається рейтингом суперника на момент партії. Рядки з менш ніж 5 іграми приглушено.
+                  Score = (перемоги + ½ нічиї) / ігри.
+                </p>
+              </>
+            )}
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
