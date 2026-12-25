@@ -29,6 +29,19 @@ export const PERIOD_DAYS: Record<Period, number | null> = {
   all: null,
 };
 
+/**
+ * Початок періоду в мс: календарні дні за локальним часом браузера.
+ * «7 днів» = сьогодні + 6 попередніх днів, від півночі. Так партії випадають
+ * з вибірки раз на добу опівночі, а не посеред дня рівно через N×24 години.
+ * null — без обмеження («Весь час»).
+ */
+export function periodStartMs(period: Period, now = Date.now()): number | null {
+  const days = PERIOD_DAYS[period];
+  if (days === null) return null;
+  const d = new Date(now);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - (days - 1)).getTime();
+}
+
 export class PlayerNotFoundError extends Error {
   constructor(username: string) {
     super(`Гравця «${username}» не знайдено на Chess.com`);
@@ -163,9 +176,8 @@ function fetchMonth(url: string, signal?: AbortSignal): Promise<Game[]> {
 
 /** Вибирає лише ті місячні архіви, які можуть містити ігри за період. */
 export function selectArchives(urls: string[], period: Period, now = Date.now()): string[] {
-  const days = PERIOD_DAYS[period];
-  if (days === null) return urls;
-  const cutoff = now - days * 86_400_000;
+  const cutoff = periodStartMs(period, now);
+  if (cutoff === null) return urls;
   return urls.filter((u) => {
     const p = parseArchiveMonth(u);
     if (!p) return true;

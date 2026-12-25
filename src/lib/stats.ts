@@ -1,4 +1,4 @@
-import { PERIOD_DAYS, type Game, type Period } from "./api";
+import { periodStartMs, type Game, type Period } from "./api";
 
 export type Outcome = "win" | "draw" | "loss";
 export type TimeClass = "rapid" | "blitz" | "bullet" | "daily";
@@ -102,8 +102,8 @@ export interface PlayerGame {
 
 export function filterGames(games: Game[], username: string, f: Filters, now = Date.now()): PlayerGame[] {
   const me = username.toLowerCase();
-  const days = PERIOD_DAYS[f.period];
-  const cutoffSec = days === null ? -Infinity : (now - days * 86_400_000) / 1000;
+  const start = periodStartMs(f.period, now);
+  const cutoffSec = start === null ? -Infinity : start / 1000;
   const out: PlayerGame[] = [];
 
   for (const g of games) {
