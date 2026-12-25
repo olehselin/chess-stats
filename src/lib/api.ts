@@ -30,16 +30,16 @@ export const PERIOD_DAYS: Record<Period, number | null> = {
 };
 
 /**
- * Початок періоду в мс: календарні дні за локальним часом браузера.
- * «7 днів» = сьогодні + 6 попередніх днів, від півночі. Так партії випадають
- * з вибірки раз на добу опівночі, а не посеред дня рівно через N×24 години.
+ * Початок періоду в мс, як на Chess.com: від півночі дати «сьогодні мінус N днів»
+ * за локальним часом браузера. Напр. 25.12 + «7 днів» → з 18.12 00:00 (разом із сьогоднішнім днем).
+ * Партії випадають з вибірки раз на добу опівночі, а не посеред дня рівно через N×24 години.
  * null — без обмеження («Весь час»).
  */
 export function periodStartMs(period: Period, now = Date.now()): number | null {
   const days = PERIOD_DAYS[period];
   if (days === null) return null;
   const d = new Date(now);
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - (days - 1)).getTime();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - days).getTime();
 }
 
 export class PlayerNotFoundError extends Error {
