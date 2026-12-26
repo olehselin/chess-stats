@@ -1,35 +1,45 @@
 import { useMemo } from "react";
 import type { Period } from "../lib/core";
-import { dailyLoad, formatAcc, gamesPerDay, MIN_SAMPLE, score, type PlayerGame } from "../lib/stats";
+import {
+  dailyLoad,
+  gamesPerDay,
+  gamesWord,
+  MIN_SAMPLE,
+  perDayCaption,
+  perDayTooltip,
+  perDayValue,
+  score,
+  type PlayerGame,
+} from "../lib/stats";
 import { Notice } from "./Notice";
 import { StatsTable } from "./StatsTable";
 
 const dayFmt = new Intl.DateTimeFormat("uk", { day: "numeric", month: "short" });
 const dayFmtYear = new Intl.DateTimeFormat("uk", { day: "numeric", month: "short", year: "numeric" });
 
-/** 1 гра, 2 гри, 5 ігор */
-export function gamesWord(n: number) {
-  const m10 = n % 10;
-  const m100 = n % 100;
-  if (m10 === 1 && m100 !== 11) return "гра";
-  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return "гри";
-  return "ігор";
-}
-
 function InsightCard({
   title,
   tone,
+  hint,
   children,
 }: {
   title: string;
   tone: "neutral" | "good";
+  hint?: string;
   children: React.ReactNode;
 }) {
   const styles =
     tone === "good" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-slate-200 bg-white text-slate-800";
   return (
-    <div className={`min-w-0 rounded-xl border px-4 py-3 ${styles}`}>
-      <div className="text-xs font-medium uppercase tracking-wide opacity-70">{title}</div>
+    <div className={`min-w-0 rounded-xl border px-4 py-3 ${styles}`} title={hint}>
+      <div className="flex items-center gap-1 text-xs font-medium uppercase tracking-wide opacity-70">
+        {title}
+        {hint && (
+          <span className="cursor-help text-[11px] normal-case" aria-hidden>
+            ⓘ
+          </span>
+        )}
+      </div>
       <div className="mt-0.5 text-sm">{children}</div>
     </div>
   );
@@ -52,14 +62,9 @@ export function GamesPerDayView({ games, period }: { games: PlayerGame[]; period
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-3">
-        <InsightCard title="Середнє на день" tone="neutral">
-          <div className="truncate font-semibold">
-            {formatAcc(perDay.perDay)} / день{" "}
-            <span className="font-normal opacity-70">за {perDay.totalDays} дн.</span>
-          </div>
-          <div className="text-xs opacity-70">
-            {formatAcc(perDay.perActiveDay)} в активні дні ({perDay.activeDays} з {perDay.totalDays})
-          </div>
+        <InsightCard title="Середнє на день" tone="neutral" hint={perDayTooltip(perDay)}>
+          <div className="truncate font-semibold">{perDayValue(perDay)} / день</div>
+          <div className="text-xs opacity-70">{perDayCaption(perDay)}</div>
         </InsightCard>
         <InsightCard title="Рекорд за день" tone="neutral">
           {rec && (

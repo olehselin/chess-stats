@@ -1,4 +1,13 @@
-import { avgAccuracy, formatAcc, score, type GamesPerDay, type Summary as SummaryData } from "../lib/stats";
+import {
+  avgAccuracy,
+  formatAcc,
+  perDayCaption,
+  perDayTooltip,
+  perDayValue,
+  score,
+  type GamesPerDay,
+  type Summary as SummaryData,
+} from "../lib/stats";
 import { ResultBar, scoreColor } from "./ResultBar";
 
 const ACC_HINT = "Враховуються лише проаналізовані партії: Game Review на Chess.com або комп'ютерний аналіз на Lichess.";
@@ -85,9 +94,6 @@ function BestAccuracy({ best }: { best: SummaryData["bestAccuracyGame"] }) {
   );
 }
 
-const PER_DAY_HINT =
-  "Середня кількість партій за календарний день періоду. Для «Весь час» — від дня найдавнішої партії у вибірці до сьогодні.";
-
 export function Summary({ stats, perDay }: { stats: SummaryData; perDay: GamesPerDay }) {
   const s = score(stats);
   const acc = avgAccuracy(stats);
@@ -116,10 +122,10 @@ export function Summary({ stats, perDay }: { stats: SummaryData; perDay: GamesPe
       </Card>
       <Card
         label="Ігор на день"
-        title={PER_DAY_HINT}
-        hint={`${formatAcc(perDay.perActiveDay)} в активні дні (${perDay.activeDays} з ${perDay.totalDays})`}
+        title={perDayTooltip(perDay)}
+        hint={perDayCaption(perDay)}
       >
-        {formatAcc(perDay.perDay)}
+        {perDayValue(perDay)}
         <span className="text-base font-normal text-slate-400"> / день</span>
       </Card>
       <div className="col-span-2 sm:col-span-3 lg:col-span-6">

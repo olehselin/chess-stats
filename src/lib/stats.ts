@@ -250,6 +250,7 @@ function startOfLocalDay(ms: number) {
 }
 
 export interface GamesPerDay {
+  games: number;
   /** Днів у періоді: 7/30/90/365, для «Весь час» — від дня найдавнішої гри до сьогодні. */
   totalDays: number;
   activeDays: number;
@@ -271,11 +272,49 @@ export function gamesPerDay(games: PlayerGame[], period: Period, now = Date.now(
   // Період рахується від півночі «сьогодні мінус N», тож активних дат може бути N+1 — не показуємо «8 з 7».
   const totalDays = Math.max(1, total, active.size);
   return {
+    games: games.length,
     totalDays,
     activeDays: active.size,
     perDay: games.length / totalDays,
     perActiveDay: active.size ? games.length / active.size : 0,
   };
+}
+
+/** 1 день, 2 дні, 5 днів */
+export function daysWord(n: number) {
+  const m10 = n % 10;
+  const m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return "день";
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return "дні";
+  return "днів";
+}
+
+/** 1 гра, 2 гри, 5 ігор */
+export function gamesWord(n: number) {
+  const m10 = n % 10;
+  const m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return "гра";
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return "гри";
+  return "ігор";
+}
+
+/** Головна цифра картки «Ігор на день»: "0", якщо ігор немає. */
+export function perDayValue(p: GamesPerDay): string {
+  return p.activeDays === 0 ? "0" : formatAcc(p.perDay);
+}
+
+/** Підпис під головною цифрою — без повтору середнього, якщо гравець грав щодня. */
+export function perDayCaption(p: GamesPerDay): string {
+  if (p.activeDays === 0) return "Немає ігор за цей період";
+  if (p.activeDays >= p.totalDays) return `Без пропусків · ${p.activeDays} з ${p.totalDays} ${daysWord(p.totalDays)}`;
+  return `Грав ${p.activeDays} з ${p.totalDays} дн. · по ${formatAcc(p.perActiveDay)} в ігровий день`;
+}
+
+export function perDayTooltip(p: GamesPerDay): string {
+  return (
+    `Головна цифра — середнє за всі дні періоду (${p.games} ${gamesWord(p.games)} / ${p.totalDays} дн.). ` +
+    "Якщо були вихідні без шахів, знизу показано середнє лише за ті дні, коли ти грав."
+  );
 }
 
 export const DAY_INDEX_BUCKETS = [
