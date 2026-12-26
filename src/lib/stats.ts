@@ -1,4 +1,4 @@
-import { isValidAccuracy, periodStartMs, type NormalizedGame, type Period, type TimeClass } from "./core";
+import { isValidAccuracy, PERIOD_DAYS, periodStartMs, type NormalizedGame, type Period, type TimeClass } from "./core";
 
 export { isValidAccuracy };
 export type { Outcome, TimeClass } from "./core";
@@ -234,4 +234,103 @@ export function dayOfWeek(games: PlayerGame[]): DayOfWeek {
     addGame(grid[di][slotIndex(d.getHours())], g);
   }
   return { days, weekdays, weekends, grid, total: games.length };
+}
+
+// ---------- ігор на день ----------
+
+/** Локальна календарна дата браузера у форматі YYYY-MM-DD. */
+export function localDayKey(ms: number): string {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function startOfLocalDay(ms: number) {
+  const d = new Date(ms);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+}
+
+export interface GamesPerDay {
+  /** Днів у періоді: 7/30/90/365, для «Весь час» — від дня найдавнішої гри до сьогодні. */
+  totalDays: number;
+  activeDays: number;
+  perDay: number;
+  /** Середнє лише в дні, коли гравець грав. */
+  perActiveDay: number;
+}
+
+export function gamesPerDay(games: PlayerGame[], period: Period, now = Date.now()): GamesPerDay {
+  const active = new Set(games.map((g) => localDayKey(g.endTimeMs)));
+  let total = PERIOD_DAYS[period];
+  if (total === null) {
+    const oldest = games.reduce((m, g) => Math.min(m, g.endTimeMs), Infinity);
+    // Календарні дні включно з сьогоднішнім; Math.round згладжує переходи на літній/зимовий час.
+    total = Number.isFinite(oldest)
+      ? Math.round((startOfLocalDay(now) - startOfLocalDay(oldest)) / 86_400_000) + 1
+      : 1;
+  }
+  // Період рахується від півночі «сьогодні мінус N», тож активних дат може бути N+1 — не показуємо «8 з 7».
+  const totalDays = Math.max(1, total, active.size);
+  return {
+    totalDays,
+    activeDays: active.size,
+    perDay: games.length / totalDays,
+    perActiveDay: active.size ? games.length / active.size : 0,
+  };
+}
+
+export const DAY_INDEX_BUCKETS = [
+  { id: "1-2", label: "1–2 гра дня", sublabel: "розігрів", from: 1, to: 2 },
+  { id: "3-5", label: "3–5 гра дня", from: 3, to: 5 },
+  { id: "6-10", label: "6–10 гра дня", from: 6, to: 10 },
+  { id: "11+", label: "11+ гра дня", sublabel: "марафон", from: 11, to: Infinity },
+] as const;
+
+export interface DayRecord extends Tally {
+  day: string; // YYYY-MM-DD
+  dateMs: number;
+}
+
+export interface DailyLoad {
+  /** Корзини за порядковим номером партії в межах дня. */
+  buckets: Row[];
+  record: DayRecord | null;
+  total: number;
+}
+
+/**
+ * Групує партії за локальною датою, у кожному дні сортує за endTimeMs і дає номер 1, 2, 3…
+ * Потім рахує результативність за корзинами номерів і день-рекорд.
+ */
+export function dailyLoad(games: PlayerGame[]): DailyLoad {
+  const byDay = new Map<string, PlayerGame[]>();
+  for (const g of games) {
+    const k = localDayKey(g.endTimeMs);
+    const list = byDay.get(k);
+    if (list) list.push(g);
+    else byDay.set(k, [g]);
+  }
+
+  const buckets: Row[] = DAY_INDEX_BUCKETS.map((b, i) => ({
+    id: b.id,
+    label: b.label,
+    ...("sublabel" in b ? { sublabel: b.sublabel } : {}),
+    order: i,
+    ...emptyTally(),
+  }));
+
+  let record: DayRecord | null = null;
+  for (const [day, list] of byDay) {
+    list.sort((a, b) => a.endTimeMs - b.endTimeMs);
+    const t = emptyTally();
+    list.forEach((g, i) => {
+      const n = i + 1;
+      addGame(buckets[DAY_INDEX_BUCKETS.findIndex((b) => n >= b.from && n <= b.to)], g);
+      addGame(t, g);
+    });
+    // Рівна кількість — беремо свіжіший день.
+    if (!record || t.games > record.games || (t.games === record.games && day > record.day)) {
+      record = { day, dateMs: list[0].endTimeMs, ...t };
+    }
+  }
+  return { buckets, record, total: games.length };
 }

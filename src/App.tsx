@@ -10,7 +10,7 @@ import { TimeAndDaysTab } from "./components/TimeAndDaysTab";
 import { UpdatedAt } from "./components/UpdatedAt";
 import { isCorrespondence, PLATFORM_NAME, type Platform } from "./lib/core";
 import { LICHESS } from "./lib/lichess";
-import { DEFAULT_FILTERS, filterGames, summarize, type Filters } from "./lib/stats";
+import { DEFAULT_FILTERS, filterGames, gamesPerDay, summarize, type Filters } from "./lib/stats";
 import { useGames } from "./lib/useGames";
 
 const USERNAME_RE: Record<Platform, RegExp> = {
@@ -116,6 +116,7 @@ export default function App() {
   const refreshing = state.status === "loading" && data !== null;
   const games = useMemo(() => (data ? filterGames(data.games, filters) : null), [data, filters]);
   const stats = useMemo(() => (games ? summarize(games) : null), [games]);
+  const perDay = useMemo(() => (games ? gamesPerDay(games, filters.period) : null), [games, filters.period]);
 
   const switchTab = (t: Tab) => {
     setTab(t);
@@ -301,7 +302,7 @@ export default function App() {
                 </div>
               )}
 
-              {stats.games > 0 && <Summary stats={stats} />}
+              {stats.games > 0 && perDay && <Summary stats={stats} perDay={perDay} />}
               <div role="tablist" aria-label="Розріз статистики" className="-mx-4 flex gap-1 overflow-x-auto border-b border-slate-200 px-4 sm:mx-0 sm:px-0">
                 {TABS.map((t) => {
                   const active = t.id === tab;
@@ -324,7 +325,7 @@ export default function App() {
               </div>
               <div role="tabpanel">
                 {tab === "time" && isCorrespondence(filters.timeClass) ? (
-                  <TimeAndDaysTab games={games} isDaily />
+                  <TimeAndDaysTab games={games} isDaily period={filters.period} />
                 ) : stats.games === 0 ? (
                   <Notice tone="info" title="Немає ігор за обраними фільтрами">
                     {data.archivesTotal === 0 && !data.partial && (data.platform === "chesscom" || filters.period === "all")
@@ -334,7 +335,7 @@ export default function App() {
                 ) : tab === "rating" ? (
                   <RatingTab games={games} />
                 ) : tab === "time" ? (
-                  <TimeAndDaysTab games={games} isDaily={false} />
+                  <TimeAndDaysTab games={games} isDaily={false} period={filters.period} />
                 ) : null}
                 {/* Вкладка країн лишається змонтованою, щоб завантаження профілів не переривалось при перемиканні вкладок */}
                 {stats.games > 0 && (

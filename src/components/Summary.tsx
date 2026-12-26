@@ -1,4 +1,4 @@
-import { avgAccuracy, formatAcc, score, type Summary as SummaryData } from "../lib/stats";
+import { avgAccuracy, formatAcc, score, type GamesPerDay, type Summary as SummaryData } from "../lib/stats";
 import { ResultBar, scoreColor } from "./ResultBar";
 
 const ACC_HINT = "Враховуються лише проаналізовані партії: Game Review на Chess.com або комп'ютерний аналіз на Lichess.";
@@ -85,11 +85,14 @@ function BestAccuracy({ best }: { best: SummaryData["bestAccuracyGame"] }) {
   );
 }
 
-export function Summary({ stats }: { stats: SummaryData }) {
+const PER_DAY_HINT =
+  "Середня кількість партій за календарний день періоду. Для «Весь час» — від дня найдавнішої партії у вибірці до сьогодні.";
+
+export function Summary({ stats, perDay }: { stats: SummaryData; perDay: GamesPerDay }) {
   const s = score(stats);
   const acc = avgAccuracy(stats);
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
       <Card label="Всього ігор" hint={stats.avgOwn ? `Ваш сер. рейтинг: ${stats.avgOwn}` : undefined}>
         {stats.games}
       </Card>
@@ -111,10 +114,18 @@ export function Summary({ stats }: { stats: SummaryData }) {
       >
         {acc === null ? <span className="text-slate-300">—</span> : `${formatAcc(acc)}%`}
       </Card>
-      <div className="col-span-2 sm:col-span-3 lg:col-span-5">
+      <Card
+        label="Ігор на день"
+        title={PER_DAY_HINT}
+        hint={`${formatAcc(perDay.perActiveDay)} в активні дні (${perDay.activeDays} з ${perDay.totalDays})`}
+      >
+        {formatAcc(perDay.perDay)}
+        <span className="text-base font-normal text-slate-400"> / день</span>
+      </Card>
+      <div className="col-span-2 sm:col-span-3 lg:col-span-6">
         <ResultBar wins={stats.wins} draws={stats.draws} losses={stats.losses} tall />
       </div>
-      <div className="col-span-2 sm:col-span-3 lg:col-span-5">
+      <div className="col-span-2 sm:col-span-3 lg:col-span-6">
         <BestAccuracy best={stats.bestAccuracyGame} />
       </div>
     </div>
