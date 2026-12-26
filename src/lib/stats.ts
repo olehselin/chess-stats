@@ -249,3 +249,40 @@ export function browserTimeZone(): string {
   const mm = abs % 60;
   return `${tz} (UTC${sign}${hh}${mm ? ":" + String(mm).padStart(2, "0") : ""})`;
 }
+
+// ---------- дні тижня ----------
+
+export const WEEKDAYS = [
+  { id: "mon", label: "Понеділок", short: "Пн" },
+  { id: "tue", label: "Вівторок", short: "Вт" },
+  { id: "wed", label: "Середа", short: "Ср" },
+  { id: "thu", label: "Четвер", short: "Чт" },
+  { id: "fri", label: "Пʼятниця", short: "Пт" },
+  { id: "sat", label: "Субота", short: "Сб" },
+  { id: "sun", label: "Неділя", short: "Нд" },
+] as const;
+
+export interface DayOfWeek {
+  days: Row[]; // 7 рядків, Пн–Нд
+  weekdays: Tally; // Пн–Пт
+  weekends: Tally; // Сб–Нд
+  grid: Tally[][]; // [день 0–6][слот 0–3 у порядку TIME_SLOTS]
+  total: number;
+}
+
+/** Групує за днем тижня в локальному часі браузера; тиждень починається з понеділка. */
+export function dayOfWeek(games: PlayerGame[]): DayOfWeek {
+  const days: Row[] = WEEKDAYS.map((d, i) => ({ id: d.id, label: d.label, order: i, ...emptyTally() }));
+  const weekdays = emptyTally();
+  const weekends = emptyTally();
+  const grid = WEEKDAYS.map(() => TIME_SLOTS.map(emptyTally));
+
+  for (const g of games) {
+    const d = new Date(g.endTime * 1000);
+    const di = (d.getDay() + 6) % 7; // 0 = Пн … 6 = Нд
+    addGame(days[di], g);
+    addGame(di >= 5 ? weekends : weekdays, g);
+    addGame(grid[di][slotIndex(d.getHours())], g);
+  }
+  return { days, weekdays, weekends, grid, total: games.length };
+}

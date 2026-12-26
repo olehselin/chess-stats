@@ -5,7 +5,7 @@ import { Logo } from "./components/Logo";
 import { Notice, ProgressBar } from "./components/Notice";
 import { RatingTab } from "./components/RatingTab";
 import { Summary } from "./components/Summary";
-import { TimeOfDayTab } from "./components/TimeOfDayTab";
+import { TimeAndDaysTab } from "./components/TimeAndDaysTab";
 import { UpdatedAt } from "./components/UpdatedAt";
 import { DEFAULT_FILTERS, filterGames, summarize, type Filters } from "./lib/stats";
 import { useGames } from "./lib/useGames";
@@ -36,7 +36,7 @@ function readTabFromUrl(): Tab {
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "rating", label: "За рейтингом суперника" },
-  { id: "time", label: "За часом доби" },
+  { id: "time", label: "Час і дні" },
   { id: "country", label: "За країнами" },
 ];
 
@@ -84,6 +84,7 @@ export default function App() {
     const url = new URL(window.location.href);
     if (t === "rating") url.searchParams.delete("tab");
     else url.searchParams.set("tab", t);
+    if (t !== "time") url.searchParams.delete("view");
     window.history.replaceState(null, "", url);
   };
 
@@ -224,7 +225,7 @@ export default function App() {
             </div>
             <div role="tabpanel">
               {tab === "time" && filters.timeClass === "daily" ? (
-                <TimeOfDayTab games={games} isDaily />
+                <TimeAndDaysTab games={games} isDaily />
               ) : stats.games === 0 ? (
                 <Notice tone="info" title="Немає ігор за обраними фільтрами">
                   {state.archivesTotal === 0
@@ -234,7 +235,7 @@ export default function App() {
               ) : tab === "rating" ? (
                 <RatingTab games={games} />
               ) : tab === "time" ? (
-                <TimeOfDayTab games={games} isDaily={false} />
+                <TimeAndDaysTab games={games} isDaily={false} />
               ) : null}
               {/* Вкладка країн лишається змонтованою, щоб завантаження профілів не переривалось при перемиканні вкладок */}
               {stats.games > 0 && (
