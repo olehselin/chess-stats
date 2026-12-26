@@ -1,18 +1,23 @@
-# PrimeMove — Chess.com Analytics
+# PrimeMove — Chess.com & Lichess Analytics
 
-Статистика партій на Chess.com проти суперників різного рейтингу та пошук свого найкращого часу для гри.
+Статистика партій на Chess.com і Lichess проти суперників різного рейтингу та пошук свого найкращого часу для гри.
 
-Client-side застосунок (React + TypeScript + Tailwind, Vite). Бекенд не потрібен: усі дані беруться з публічного API Chess.com.
+Client-side застосунок (React + TypeScript + Tailwind, Vite). Бекенд і токени не потрібні: усі дані беруться з публічних API Chess.com і Lichess.
 
 ```
 npm install
-npm run dev      # http://localhost:5173/?user=hikaru
+npm run dev      # http://localhost:5173/?user=hikaru  або  ?platform=lichess&user=drnykterstein
 npm run build    # статична збірка в dist/
 ```
 
-- `src/lib/api.ts`: архіви, вибір лише потрібних місяців, пачки по 3 запити з паузою, повтори при 429/5xx, кеш на час сесії.
-- `src/lib/stats.ts`: фільтри, розпізнавання результатів, діапазони рейтингу, Score %, точність (поле `accuracies` з Game Review; партії без аналізу в середнє не входять).
-- `src/lib/countries.ts`: країни суперників — профілі на вимогу, кеш у localStorage, черга по 3 запити, назви через Intl.DisplayNames, emoji-прапори.
+Без параметра `platform` посилання відкриваються для Chess.com (зворотна сумісність).
+
+- `src/lib/core.ts`: уніфікована модель партії `NormalizedGame`, періоди, помилки, прогрес. Уся статистика й UI працюють лише з нею.
+- `src/lib/chesscom.ts`: адаптер Chess.com — архіви, вибір лише потрібних місяців, пачки по 3 запити з паузою, повтори при 429/5xx, кеш на час сесії.
+- `src/lib/lichess.ts`: адаптер Lichess — NDJSON-стрім `/api/games/user` (`accuracy=true`, `moves=false`, `since`) з буферизацією рядків, зупинка з показом уже отриманих партій, кеш із повторним використанням ширшого періоду, строго один запит одночасно.
+- `src/lib/source.ts`, `src/lib/useGames.ts`: вибір адаптера за платформою, миттєвий результат із кешу без спінера.
+- `src/lib/stats.ts`: фільтри, діапазони рейтингу, Score %, точність (Game Review на Chess.com, комп'ютерний аналіз на Lichess; партії без аналізу в середнє не входять).
+- `src/lib/countries.ts`: країни суперників — на Chess.com профіль на кожного (черга по 3 запити), на Lichess batch `POST /api/users` по 300; окремий кеш у localStorage для кожної платформи, назви через Intl.DisplayNames, emoji-прапори.
 - `src/components/*`: фільтри, картки підсумку, вкладки «За рейтингом», «Час і дні» (час доби, дні тижня, теплова карта) і «За країнами», стани помилок і прогресу.
 - Прапори на Windows: шрифт-поліфіл `country-flag-emoji-polyfill` (віддається з власної збірки). Графіка прапорів — [Twemoji](https://github.com/twitter/twemoji), CC BY 4.0.
 - `public/favicon.svg`, `src/components/Logo.tsx`: логотип PrimeMove.

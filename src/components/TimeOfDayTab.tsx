@@ -103,7 +103,7 @@ function HourlyChart({ hours }: { hours: Tally[] }) {
                     </div>
                     {h.analyzedGames > 0 && (
                       <div className="text-slate-300">
-                        Точність {formatAcc(h.accSum / h.analyzedGames)}% · {h.analyzedGames} з Game Review
+                        Точність {formatAcc(h.accSum / h.analyzedGames)}% · {h.analyzedGames} проаналізовано
                       </div>
                     )}
                   </>

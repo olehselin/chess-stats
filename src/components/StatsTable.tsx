@@ -12,13 +12,13 @@ const sortValue: Record<SortKey, (r: Row) => number> = {
   draws: (r) => pct(r.draws, r.games),
   losses: (r) => pct(r.losses, r.games),
   score: (r) => score(r),
-  acc: (r) => avgAccuracy(r) ?? -1, // рядки без Game Review — в кінці при сортуванні за спаданням
+  acc: (r) => avgAccuracy(r) ?? -1, // рядки без аналізу — в кінці при сортуванні за спаданням
 };
 
 function accTitle(r: Row) {
   return r.analyzedGames
     ? `Середня точність по ${r.analyzedGames} проаналізованих іграх із ${r.games}`
-    : `Немає партій із Game Review (усього ігор: ${r.games})`;
+    : `Немає проаналізованих партій (усього ігор: ${r.games})`;
 }
 
 /** Середня точність + кількість проаналізованих партій; мала вибірка приглушена. */

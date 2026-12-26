@@ -1,4 +1,4 @@
-import type { Period } from "../lib/api";
+import type { Period, Platform } from "../lib/core";
 import type { ColorFilter, Filters, TimeClass } from "../lib/stats";
 
 export interface Option<T> {
@@ -51,12 +51,23 @@ const PERIODS: Option<Period>[] = [
   { value: "all", label: "Весь час" },
 ];
 
-const TIME_CLASSES: Option<TimeClass>[] = [
-  { value: "rapid", label: "Rapid" },
-  { value: "blitz", label: "Blitz" },
-  { value: "bullet", label: "Bullet" },
-  { value: "daily", label: "Daily" },
-];
+export const TIME_CLASS_LABEL: Record<TimeClass, string> = {
+  rapid: "Rapid",
+  blitz: "Blitz",
+  bullet: "Bullet",
+  daily: "Daily",
+  classical: "Classical",
+  correspondence: "Correspondence",
+};
+
+const TIME_CLASS_IDS: Record<Platform, TimeClass[]> = {
+  chesscom: ["rapid", "blitz", "bullet", "daily"],
+  lichess: ["rapid", "blitz", "bullet", "classical", "correspondence"],
+};
+
+export function timeClassesFor(platform: Platform): Option<TimeClass>[] {
+  return TIME_CLASS_IDS[platform].map((value) => ({ value, label: TIME_CLASS_LABEL[value] }));
+}
 
 const COLORS: Option<ColorFilter>[] = [
   { value: "all", label: "Всі" },
@@ -64,7 +75,15 @@ const COLORS: Option<ColorFilter>[] = [
   { value: "black", label: "Чорні" },
 ];
 
-export function Controls({ filters, onChange }: { filters: Filters; onChange: (f: Filters) => void }) {
+export function Controls({
+  filters,
+  platform,
+  onChange,
+}: {
+  filters: Filters;
+  platform: Platform;
+  onChange: (f: Filters) => void;
+}) {
   const set = <K extends keyof Filters>(k: K, v: Filters[K]) => onChange({ ...filters, [k]: v });
   return (
     <div className="flex flex-wrap items-end gap-x-6 gap-y-4">
@@ -72,7 +91,7 @@ export function Controls({ filters, onChange }: { filters: Filters; onChange: (f
       <Segmented
         label="Контроль часу"
         value={filters.timeClass}
-        options={TIME_CLASSES}
+        options={timeClassesFor(platform)}
         onChange={(v) => set("timeClass", v)}
       />
       <Segmented label="Колір" value={filters.color} options={COLORS} onChange={(v) => set("color", v)} />

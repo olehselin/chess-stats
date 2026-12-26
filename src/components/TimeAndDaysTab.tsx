@@ -30,9 +30,9 @@ export function TimeAndDaysTab({ games, isDaily }: { games: PlayerGame[]; isDail
 
   if (isDaily) {
     return (
-      <Notice tone="info" title="Недоступно для Daily">
+      <Notice tone="info" title="Недоступно для заочних партій">
         У заочних партіях ходи робляться протягом днів, тож час і день завершення партії не відображають, коли ви
-        насправді грали. Оберіть Rapid, Blitz або Bullet.
+        насправді грали. Оберіть інший контроль часу — Rapid, Blitz чи Bullet.
       </Notice>
     );
   }

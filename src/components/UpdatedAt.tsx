@@ -36,7 +36,7 @@ export function UpdatedAt({ at, onRefresh }: { at: number; onRefresh: () => void
         type="button"
         onClick={onRefresh}
         className="rounded-md border border-slate-200 bg-white px-2 py-0.5 font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
-        title="Перезавантажити свіжі партії з Chess.com"
+        title="Перезавантажити свіжі партії"
       >
         ↻ Оновити
       </button>

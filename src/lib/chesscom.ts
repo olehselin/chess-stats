@@ -1,5 +1,20 @@
-// Робота з публічним API Chess.com: список архівів, місячні архіви,
-// кеш у пам'яті на час сесії, пачки запитів і повтори при 429/5xx.
+// Адаптер Chess.com: список архівів, місячні архіви, кеш у пам'яті на час сесії,
+// пачки запитів і повтори при 429/5xx. Назовні віддає NormalizedGame[].
+
+import {
+  ApiError,
+  isAbort,
+  isValidAccuracy,
+  periodStartMs,
+  PlayerNotFoundError,
+  sleep,
+  type LoadResult,
+  type NormalizedGame,
+  type Outcome,
+  type Period,
+  type Progress,
+  type TimeClass,
+} from "./core";
 
 export interface Side {
   username: string;
@@ -19,57 +34,12 @@ export interface Game {
   accuracies?: { white?: number; black?: number };
 }
 
-export type Period = "7d" | "30d" | "90d" | "1y" | "all";
-
-export const PERIOD_DAYS: Record<Period, number | null> = {
-  "7d": 7,
-  "30d": 30,
-  "90d": 90,
-  "1y": 365,
-  all: null,
-};
-
-/**
- * Початок періоду в мс, як на Chess.com: від півночі дати «сьогодні мінус N днів»
- * за локальним часом браузера. Напр. 25.12 + «7 днів» → з 18.12 00:00 (разом із сьогоднішнім днем).
- * Партії випадають з вибірки раз на добу опівночі, а не посеред дня рівно через N×24 години.
- * null — без обмеження («Весь час»).
- */
-export function periodStartMs(period: Period, now = Date.now()): number | null {
-  const days = PERIOD_DAYS[period];
-  if (days === null) return null;
-  const d = new Date(now);
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - days).getTime();
-}
-
-export class PlayerNotFoundError extends Error {
-  constructor(username: string) {
-    super(`Гравця «${username}» не знайдено на Chess.com`);
-    this.name = "PlayerNotFoundError";
-  }
-}
-
-export class ApiError extends Error {
-  status?: number;
-  constructor(message: string, status?: number) {
-    super(message);
-    this.name = "ApiError";
-    this.status = status;
-  }
-}
-
 export const BASE = "https://api.chess.com/pub/player";
 const CONCURRENCY = 3;
 const PAUSE_MS = 150;
 const MAX_RETRIES = 3;
 const ARCHIVE_LIST_TTL = 10 * 60 * 1000;
 const CURRENT_MONTH_TTL = 5 * 60 * 1000;
-
-export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-export function isAbort(e: unknown) {
-  return e instanceof DOMException && e.name === "AbortError";
-}
 
 export async function fetchJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   for (let attempt = 0; ; attempt++) {
@@ -130,7 +100,7 @@ export async function getArchiveList(username: string, signal?: AbortSignal): Pr
     archiveListCache.set(key, { urls, at: Date.now() });
     return urls;
   } catch (e) {
-    if (e instanceof ApiError && e.status === 404) throw new PlayerNotFoundError(username);
+    if (e instanceof ApiError && e.status === 404) throw new PlayerNotFoundError(username, "chesscom");
     throw e;
   }
 }
@@ -186,16 +156,11 @@ export function selectArchives(urls: string[], period: Period, now = Date.now())
   });
 }
 
-export interface Progress {
-  loaded: number;
-  total: number;
-}
-
 /**
  * Завантажує потрібні місяці пачками (CONCURRENCY одночасно, з паузою),
  * найновіші першими. Уже закешовані місяці не запитуються повторно.
  */
-export async function loadGames(
+export async function loadChessCom(
   username: string,
   period: Period,
   onProgress: (p: Progress) => void,
@@ -219,14 +184,14 @@ export async function loadGames(
     if (cached) results.set(url, cached);
     else queue.push(url);
   }
-  onProgress({ loaded: results.size, total });
+  onProgress({ loaded: results.size, total, unit: "months" });
 
   const worker = async () => {
     while (queue.length) {
       if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
       const url = queue.shift()!;
       results.set(url, await fetchMonth(url, signal));
-      onProgress({ loaded: results.size, total });
+      onProgress({ loaded: results.size, total, unit: "months" });
       if (queue.length) await sleep(PAUSE_MS);
     }
   };
@@ -235,15 +200,48 @@ export async function loadGames(
   return assemble(key, all, needed, results);
 }
 
-export interface LoadResult {
-  games: Game[];
-  archivesTotal: number;
-  updatedAt: number;
+const DRAW_RESULTS = new Set(["agreed", "repetition", "stalemate", "insufficient", "50move", "timevsinsufficient"]);
+
+function toOutcome(result: string): Outcome {
+  if (result === "win") return "win";
+  if (DRAW_RESULTS.has(result)) return "draw";
+  return "loss";
+}
+
+const TIME_CLASSES = new Set<string>(["rapid", "blitz", "bullet", "daily"]);
+
+/** Chess.com → NormalizedGame; null для варіантів, чужих партій і партій без рейтингу суперника. */
+export function normalizeChessCom(g: Game, me: string): NormalizedGame | null {
+  if (g.rules !== "chess" || !TIME_CLASSES.has(g.time_class)) return null;
+  const isWhite = g.white.username.toLowerCase() === me;
+  const isBlack = g.black.username.toLowerCase() === me;
+  if (!isWhite && !isBlack) return null;
+  const mine = isWhite ? g.white : g.black;
+  const opp = isWhite ? g.black : g.white;
+  if (typeof opp.rating !== "number") return null;
+  const acc = isWhite ? g.accuracies?.white : g.accuracies?.black;
+  return {
+    id: g.url,
+    url: g.url,
+    endTimeMs: g.end_time * 1000,
+    timeClass: g.time_class as TimeClass,
+    rated: g.rated === true,
+    userColor: isWhite ? "white" : "black",
+    userRating: mine.rating,
+    opponentUsername: opp.username.toLowerCase(),
+    opponentRating: opp.rating,
+    result: toOutcome(mine.result),
+    ...(isValidAccuracy(acc) ? { userAccuracy: acc } : {}),
+  };
 }
 
 function assemble(key: string, all: string[], needed: string[], results: Map<string, Game[]>): LoadResult {
-  const games: Game[] = [];
-  for (const url of needed) games.push(...(results.get(url) ?? []));
+  const games: NormalizedGame[] = [];
+  for (const url of needed)
+    for (const g of results.get(url) ?? []) {
+      const n = normalizeChessCom(g, key);
+      if (n) games.push(n);
+    }
 
   // Актуальність даних: коли востаннє отримано список архівів і поточний місяць.
   let updatedAt = archiveListCache.get(key)?.at ?? Date.now();
@@ -256,7 +254,7 @@ function assemble(key: string, all: string[], needed: string[], results: Map<str
  * Синхронна спроба зібрати ігри лише з кешу (без мережі). Повертає null, якщо
  * хоч чогось бракує — тоді потрібне справжнє завантаження.
  */
-export function loadGamesFromCache(username: string, period: Period): LoadResult | null {
+export function loadChessComFromCache(username: string, period: Period): LoadResult | null {
   const key = username.toLowerCase();
   const list = archiveListCache.get(key);
   if (!list || Date.now() - list.at >= ARCHIVE_LIST_TTL) return null;

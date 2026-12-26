@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ApiError } from "../lib/api";
+import { ApiError, type Platform } from "../lib/core";
 import { BATCH_LIMIT, countryRows, getCountry, loadCountries, UNKNOWN } from "../lib/countries";
 import { MIN_SAMPLE, score, type PlayerGame, type Row } from "../lib/stats";
 import { Segmented } from "./Controls";
@@ -50,7 +50,7 @@ function InsightCard({
   );
 }
 
-export function CountryTab({ games }: { games: PlayerGame[] }) {
+export function CountryTab({ games, platform }: { games: PlayerGame[]; platform: Platform }) {
   // Перерендер після оновлення кешу країн (кеш живе поза React).
   const [cacheVersion, setCacheVersion] = useState(0);
   const [progress, setProgress] = useState<{ loaded: number; total: number } | null>(null);
@@ -66,24 +66,24 @@ export function CountryTab({ games }: { games: PlayerGame[] }) {
   const opponents = useMemo(() => {
     const latest = new Map<string, number>();
     for (const g of games) {
-      const t = latest.get(g.oppUsername);
-      if (t === undefined || g.endTime > t) latest.set(g.oppUsername, g.endTime);
+      const t = latest.get(g.opponentUsername);
+      if (t === undefined || g.endTimeMs > t) latest.set(g.opponentUsername, g.endTimeMs);
     }
     return [...latest].sort((a, b) => b[1] - a[1]).map(([u]) => u);
   }, [games]);
 
   const uncached = useMemo(
-    () => opponents.filter((u) => getCountry(u) === undefined),
-    [opponents, cacheVersion],
+    () => opponents.filter((u) => getCountry(platform, u) === undefined),
+    [opponents, platform, cacheVersion],
   );
   const cachedCount = opponents.length - uncached.length;
 
-  const stats = useMemo(() => countryRows(games), [games, cacheVersion]);
+  const stats = useMemo(() => countryRows(games, platform), [games, platform, cacheVersion]);
 
   const loading = progress !== null;
 
   const start = () => {
-    const batch = uncached.slice(0, BATCH_LIMIT);
+    const batch = uncached.slice(0, BATCH_LIMIT[platform]);
     if (!batch.length) return;
     const ctrl = new AbortController();
     ctrlRef.current = ctrl;
@@ -91,6 +91,7 @@ export function CountryTab({ games }: { games: PlayerGame[] }) {
     setStopped(false);
     setProgress({ loaded: 0, total: batch.length });
     loadCountries(
+      platform,
       batch,
       (loaded, total) => {
         if (ctrl.signal.aborted) return;
@@ -176,11 +177,20 @@ export function CountryTab({ games }: { games: PlayerGame[] }) {
                   · ще не перевірено <span className="tabular-nums">{uncached.length}</span>
                 </>
               )}
-              . Кожен суперник — окремий запит до профілю, результати зберігаються в браузері.
+              .{" "}
+              {platform === "lichess"
+                ? "Профілі запитуються пачками по 300 суперників, результати зберігаються в браузері."
+                : "Кожен суперник — окремий запит до профілю, результати зберігаються в браузері."}
             </div>
-            {uncached.length > BATCH_LIMIT && (
+            {uncached.length > BATCH_LIMIT[platform] && (
               <div className="mt-1 text-xs text-slate-400">
-                Завантажуємо по {BATCH_LIMIT}, починаючи із суперників з найсвіжіших партій.
+                Завантажуємо по {BATCH_LIMIT[platform]}, починаючи із суперників з найсвіжіших партій.
+              </div>
+            )}
+            {platform === "lichess" && (
+              <div className="mt-1 text-xs text-slate-400">
+                На Lichess прапор у профілі необовʼязковий, тому багато суперників можуть бути без країни — вони
+                потраплять у «Не вказано / Інше».
               </div>
             )}
             {stopped && uncached.length > 0 && (
@@ -195,7 +205,7 @@ export function CountryTab({ games }: { games: PlayerGame[] }) {
             >
               {firstLoad
                 ? "Завантажити статистику по країнах"
-                : `Довантажити ще ${Math.min(BATCH_LIMIT, uncached.length)}`}
+                : `Довантажити ще ${Math.min(BATCH_LIMIT[platform], uncached.length)}`}
             </button>
           )}
         </div>
@@ -258,7 +268,11 @@ export function CountryTab({ games }: { games: PlayerGame[] }) {
           <p className="text-xs text-slate-400">
             Враховано {stats.coveredGames} з {games.length} партій — тих, де країну суперника вже визначено. Країна береться
             з поточного профілю суперника. Рядки з менш ніж {MIN_SAMPLE} іграми приглушено й не беруть участі в інсайтах
-            Score %. «Невідомо» — профіль закритий або країну не вказано. Прапори:{" "}
+            Score %.{" "}
+            {platform === "lichess"
+              ? "«Не вказано / Інше» — прапор у профілі не обрано, обрано кастомний (напр. піратський) або акаунт закрито."
+              : "«Невідомо» — профіль закритий або країну не вказано."}{" "}
+            Прапори:{" "}
             <a href="https://github.com/twitter/twemoji" target="_blank" rel="noreferrer" className="underline">
               Twemoji
             </a>{" "}

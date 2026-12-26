@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Controls } from "./components/Controls";
+import { Controls, TIME_CLASS_LABEL, timeClassesFor } from "./components/Controls";
 import { CountryTab } from "./components/CountryTab";
 import { Logo } from "./components/Logo";
 import { LoadingPanel, Notice, RefreshBadge } from "./components/Notice";
@@ -8,25 +8,58 @@ import { RatingTab } from "./components/RatingTab";
 import { Summary } from "./components/Summary";
 import { TimeAndDaysTab } from "./components/TimeAndDaysTab";
 import { UpdatedAt } from "./components/UpdatedAt";
+import { isCorrespondence, PLATFORM_NAME, type Platform } from "./lib/core";
+import { LICHESS } from "./lib/lichess";
 import { DEFAULT_FILTERS, filterGames, summarize, type Filters } from "./lib/stats";
 import { useGames } from "./lib/useGames";
 
-const USERNAME_RE = /^[a-z0-9_-]{3,25}$/i;
+const USERNAME_RE: Record<Platform, RegExp> = {
+  chesscom: /^[a-z0-9_-]{3,25}$/i,
+  lichess: /^[a-z0-9][a-z0-9_-]{1,29}$/i,
+};
+
+const USERNAME_HINT: Record<Platform, string> = {
+  chesscom: "Нікнейм Chess.com — 3–25 символів: латинські літери, цифри, «_» або «-».",
+  lichess: "Нікнейм Lichess — 2–30 символів: латинські літери, цифри, «_» або «-».",
+};
+
+const PLACEHOLDER: Record<Platform, string> = {
+  chesscom: "Нікнейм на Chess.com, напр. hikaru",
+  lichess: "Нікнейм на Lichess, напр. DrNykterstein",
+};
+
+const PLATFORMS: Platform[] = ["chesscom", "lichess"];
+
+function profileUrl(platform: Platform, user: string) {
+  return platform === "lichess" ? `${LICHESS}/@/${user}` : `https://www.chess.com/member/${user}`;
+}
 
 function readUserFromUrl() {
   return (new URLSearchParams(window.location.search).get("user") ?? "").trim().toLowerCase();
 }
 
-function writeUserToUrl(user: string, push: boolean) {
+/** Без параметра — Chess.com (зворотна сумісність зі старими посиланнями). */
+function readPlatformFromUrl(): Platform {
+  return new URLSearchParams(window.location.search).get("platform") === "lichess" ? "lichess" : "chesscom";
+}
+
+function writeUrl(user: string, platform: Platform, push: boolean) {
   const url = new URL(window.location.href);
   if (user) url.searchParams.set("user", user);
   else url.searchParams.delete("user");
+  if (platform === "lichess") url.searchParams.set("platform", platform);
+  else url.searchParams.delete("platform");
   if (url.href === window.location.href) return;
   window.history[push ? "pushState" : "replaceState"](null, "", url);
 }
 
+/** Контроль часу, якого немає на іншій платформі (Daily ↔ Classical/Correspondence), скидаємо на Rapid. */
+function fitFilters(f: Filters, platform: Platform): Filters {
+  return timeClassesFor(platform).some((o) => o.value === f.timeClass) ? f : { ...f, timeClass: "rapid" };
+}
+
 const APP_NAME = "PrimeMove";
-const APP_TITLE = `${APP_NAME} — Chess.com Analytics`;
+const APP_TITLE = `${APP_NAME} — Chess.com & Lichess Analytics`;
 
 type Tab = "rating" | "time" | "country";
 
@@ -52,18 +85,22 @@ const PERIOD_TEXT: Record<Filters["period"], string> = {
 export default function App() {
   const [input, setInput] = useState(readUserFromUrl);
   const [username, setUsername] = useState(readUserFromUrl);
-  const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
+  const [platform, setPlatform] = useState<Platform>(readPlatformFromUrl);
+  const [filters, setFilters] = useState<Filters>(() => fitFilters(DEFAULT_FILTERS, readPlatformFromUrl()));
   const [inputError, setInputError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [tab, setTab] = useState<Tab>(readTabFromUrl);
 
-  const state = useGames(username, filters.period, reloadKey);
+  const { state, stop } = useGames(platform, username, filters.period, reloadKey);
 
   useEffect(() => {
     const onPop = () => {
       const u = readUserFromUrl();
       setInput(u);
       setUsername(u);
+      const p = readPlatformFromUrl();
+      setPlatform(p);
+      setFilters((f) => fitFilters(f, p));
       setTab(readTabFromUrl());
     };
     window.addEventListener("popstate", onPop);
@@ -71,13 +108,13 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    document.title = username ? `${username} — PrimeMove` : APP_TITLE;
-  }, [username]);
+    document.title = username ? `${username} (${PLATFORM_NAME[platform]}) — PrimeMove` : APP_TITLE;
+  }, [username, platform]);
 
   // Дані на екрані: готові або попередні (під час довантаження того ж гравця).
   const data = state.status === "ready" ? state : state.status === "loading" ? state.previous : null;
   const refreshing = state.status === "loading" && data !== null;
-  const games = useMemo(() => (data ? filterGames(data.games, username, filters) : null), [data, username, filters]);
+  const games = useMemo(() => (data ? filterGames(data.games, filters) : null), [data, filters]);
   const stats = useMemo(() => (games ? summarize(games) : null), [games]);
 
   const switchTab = (t: Tab) => {
@@ -89,16 +126,28 @@ export default function App() {
     window.history.replaceState(null, "", url);
   };
 
+  const switchPlatform = (p: Platform) => {
+    if (p === platform) return;
+    setPlatform(p);
+    setFilters((f) => fitFilters(f, p));
+    setInputError(null);
+    // Уже введений нікнейм одразу шукаємо на новій платформі.
+    const u = input.trim().toLowerCase();
+    const next = USERNAME_RE[p].test(u) ? u : "";
+    setUsername(next);
+    writeUrl(next, p, true);
+  };
+
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const u = input.trim().toLowerCase();
-    if (!USERNAME_RE.test(u)) {
-      setInputError("Нікнейм Chess.com — 3–25 символів: латинські літери, цифри, «_» або «-».");
+    if (!USERNAME_RE[platform].test(u)) {
+      setInputError(USERNAME_HINT[platform]);
       return;
     }
     setInputError(null);
     setInput(u);
-    writeUserToUrl(u, u !== username);
+    writeUrl(u, platform, u !== username);
     if (u === username) setReloadKey((k) => k + 1);
     else setUsername(u);
   };
@@ -110,21 +159,40 @@ export default function App() {
         <div className="min-w-0">
           <h1 className="text-2xl font-bold leading-tight tracking-tight sm:text-3xl">{APP_NAME}</h1>
           <p className="text-sm text-slate-500">
-            Ваші результати проти суперників різного рейтингу й найкращий час для гри · дані Chess.com
+            Ваші результати проти суперників різного рейтингу й найкращий час для гри · дані Chess.com і Lichess
           </p>
         </div>
       </header>
 
       <form onSubmit={submit} className="mb-5 flex flex-col gap-2 sm:flex-row">
+        <div role="radiogroup" aria-label="Платформа" className="flex shrink-0 rounded-lg bg-slate-100 p-1 sm:self-start">
+          {PLATFORMS.map((p) => {
+            const active = p === platform;
+            return (
+              <button
+                key={p}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => switchPlatform(p)}
+                className={`flex-1 rounded-md px-3.5 py-1.5 text-sm font-medium transition sm:flex-none ${
+                  active ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                {PLATFORM_NAME[p]}
+              </button>
+            );
+          })}
+        </div>
         <div className="flex-1">
           <label htmlFor="user" className="sr-only">
-            Нікнейм на Chess.com
+            Нікнейм на {PLATFORM_NAME[platform]}
           </label>
           <input
             id="user"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Нікнейм на Chess.com, напр. hikaru"
+            placeholder={PLACEHOLDER[platform]}
             autoComplete="off"
             autoCapitalize="none"
             spellCheck={false}
@@ -150,21 +218,23 @@ export default function App() {
       </form>
 
       <section className="mb-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-        <Controls filters={filters} onChange={setFilters} />
+        <Controls filters={filters} platform={platform} onChange={setFilters} />
       </section>
 
       <main className="space-y-5">
         {state.status === "idle" && (
           <Notice tone="info" title="Введіть нікнейм гравця">
-            Статистику можна також відкрити за посиланням виду <code className="rounded bg-slate-100 px-1">?user=нікнейм</code>.
+            Статистику можна також відкрити за посиланням виду <code className="rounded bg-slate-100 px-1">?user=нікнейм</code>{" "}
+            або <code className="rounded bg-slate-100 px-1">?platform=lichess&amp;user=нікнейм</code>.
           </Notice>
         )}
 
-        {state.status === "loading" && !data && <LoadingPanel progress={state.progress} />}
+        {state.status === "loading" && !data && <LoadingPanel progress={state.progress} onStop={stop} />}
 
         {state.status === "error" && state.kind === "notfound" && (
           <Notice tone="warn" title="Гравця не знайдено">
-            Акаунта <b>{username}</b> на Chess.com не існує або він закритий. Перевірте написання нікнейма.
+            Акаунта <b>{username}</b> на {PLATFORM_NAME[platform]} не існує або він закритий. Перевірте написання нікнейма
+            й обрану платформу.
           </Notice>
         )}
 
@@ -187,7 +257,7 @@ export default function App() {
 
         {data && stats && games && (
           <div className="relative">
-            {refreshing && <RefreshBadge progress={state.progress} />}
+            {refreshing && <RefreshBadge progress={state.progress} onStop={stop} />}
             <div
               aria-busy={refreshing}
               className={`space-y-5 transition-opacity duration-200 ${refreshing ? "pointer-events-none opacity-50" : ""}`}
@@ -195,7 +265,7 @@ export default function App() {
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <h2 className="text-lg font-semibold">
                   <a
-                    href={`https://www.chess.com/member/${username}`}
+                    href={profileUrl(data.platform, username)}
                     target="_blank"
                     rel="noreferrer"
                     className="hover:underline"
@@ -203,18 +273,33 @@ export default function App() {
                     {username}
                   </a>{" "}
                   <span className="font-normal text-slate-500">
-                    · {filters.timeClass[0].toUpperCase() + filters.timeClass.slice(1)} · {PERIOD_TEXT[filters.period]}
+                    · {PLATFORM_NAME[data.platform]} · {TIME_CLASS_LABEL[filters.timeClass]} · {PERIOD_TEXT[filters.period]}
                   </span>
                 </h2>
                 <div className="flex flex-col gap-1 sm:items-end">
                   <UpdatedAt at={data.updatedAt} onRefresh={() => setReloadKey((k) => k + 1)} />
-                  {filters.period !== "all" && data.archivesTotal > 0 && (
+                  {data.platform === "chesscom" && filters.period !== "all" && data.archivesTotal > 0 && (
                     <span className="text-xs text-slate-400">
                       Завантажено лише потрібні місяці. Повна історія — «Весь час».
                     </span>
                   )}
                 </div>
               </div>
+
+              {data.partial && (
+                <div className="flex flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between">
+                  <span>
+                    Завантаження зупинено: статистика за {data.archivesTotal} найсвіжішими партіями, а не за весь період.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setReloadKey((k) => k + 1)}
+                    className="shrink-0 rounded-md border border-amber-300 bg-white px-3 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100"
+                  >
+                    Завантажити повністю
+                  </button>
+                </div>
+              )}
 
               {stats.games > 0 && <Summary stats={stats} />}
               <div role="tablist" aria-label="Розріз статистики" className="-mx-4 flex gap-1 overflow-x-auto border-b border-slate-200 px-4 sm:mx-0 sm:px-0">
@@ -238,11 +323,11 @@ export default function App() {
                 })}
               </div>
               <div role="tabpanel">
-                {tab === "time" && filters.timeClass === "daily" ? (
+                {tab === "time" && isCorrespondence(filters.timeClass) ? (
                   <TimeAndDaysTab games={games} isDaily />
                 ) : stats.games === 0 ? (
                   <Notice tone="info" title="Немає ігор за обраними фільтрами">
-                    {data.archivesTotal === 0
+                    {data.archivesTotal === 0 && !data.partial && (data.platform === "chesscom" || filters.period === "all")
                       ? "У цього гравця ще немає зіграних партій."
                       : "Спробуйте збільшити період, змінити контроль часу або колір чи вимкнути «Тільки рейтингові»."}
                   </Notice>
@@ -254,7 +339,7 @@ export default function App() {
                 {/* Вкладка країн лишається змонтованою, щоб завантаження профілів не переривалось при перемиканні вкладок */}
                 {stats.games > 0 && (
                   <div hidden={tab !== "country"}>
-                    <CountryTab games={games} />
+                    <CountryTab key={`${data.platform}:${username}`} games={games} platform={data.platform} />
                   </div>
                 )}
               </div>

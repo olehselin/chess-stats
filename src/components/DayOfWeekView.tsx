@@ -150,7 +150,7 @@ function HeatRow({ di, cells }: { di: number; cells: Tally[] }) {
                   </div>
                   {acc !== null && (
                     <div className="text-slate-300">
-                      Точність {formatAcc(acc)}% · {t.analyzedGames} з Game Review
+                      Точність {formatAcc(acc)}% · {t.analyzedGames} проаналізовано
                     </div>
                   )}
                 </>

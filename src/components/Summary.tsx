@@ -1,7 +1,7 @@
 import { avgAccuracy, formatAcc, score, type Summary as SummaryData } from "../lib/stats";
 import { ResultBar, scoreColor } from "./ResultBar";
 
-const ACC_HINT = "Враховуються лише партії, для яких на Chess.com проведено Game Review.";
+const ACC_HINT = "Враховуються лише проаналізовані партії: Game Review на Chess.com або комп'ютерний аналіз на Lichess.";
 const dateFmt = new Intl.DateTimeFormat("uk", { day: "numeric", month: "short", year: "numeric" });
 
 function Card({
@@ -46,19 +46,19 @@ function BestAccuracy({ best }: { best: SummaryData["bestAccuracyGame"] }) {
         </span>
         <div>
           <div className="text-xs font-medium uppercase tracking-wide text-slate-400">Найчистіша партія</div>
-          Немає ігор із Game Review за цей період
+          Немає проаналізованих ігор за цей період
         </div>
       </div>
     );
   }
-  const o = OUTCOME[best.outcome];
+  const o = OUTCOME[best.result];
   return (
     <a
       href={best.url}
       target="_blank"
       rel="noopener noreferrer"
       className="group flex items-center gap-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 transition hover:border-emerald-300 hover:bg-emerald-100/70"
-      title="Відкрити партію на Chess.com"
+      title="Відкрити партію"
     >
       <span className="text-lg text-emerald-600" aria-hidden>
         ✦
@@ -66,8 +66,8 @@ function BestAccuracy({ best }: { best: SummaryData["bestAccuracyGame"] }) {
       <div className="min-w-0 flex-1">
         <div className="text-xs font-medium uppercase tracking-wide text-emerald-800/70">Найчистіша партія</div>
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-sm text-emerald-900">
-          <span className="text-xl font-semibold tabular-nums">{formatAcc(best.accuracy)}%</span>
-          <span className="tabular-nums">vs {best.oppRating}</span>
+          <span className="text-xl font-semibold tabular-nums">{formatAcc(best.userAccuracy)}%</span>
+          <span className="tabular-nums">vs {best.opponentRating}</span>
           <span
             className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${o.className}`}
             title={o.label}
@@ -75,7 +75,7 @@ function BestAccuracy({ best }: { best: SummaryData["bestAccuracyGame"] }) {
           >
             {o.letter}
           </span>
-          <span className="text-emerald-800/70">{dateFmt.format(new Date(best.endTime * 1000))}</span>
+          <span className="text-emerald-800/70">{dateFmt.format(new Date(best.endTimeMs))}</span>
         </div>
       </div>
       <span className="shrink-0 text-sm font-medium text-emerald-700 group-hover:underline">

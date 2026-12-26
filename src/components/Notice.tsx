@@ -1,4 +1,4 @@
-import type { Progress } from "../lib/api";
+import type { Progress } from "../lib/core";
 import { Spinner } from "./Spinner";
 
 export function Notice({
@@ -64,7 +64,30 @@ export function ProgressBar({
   );
 }
 
-const archivesText = (p: Progress) => `Завантажуємо архіви: ${p.loaded} з ${p.total} ${months(p.total)}`;
+const archivesText = (p: Progress) =>
+  p.unit === "games"
+    ? `Завантажено ${p.loaded} ${games(p.loaded)}...`
+    : `Завантажуємо архіви: ${p.loaded} з ${p.total} ${months(p.total)}`;
+
+function games(n: number) {
+  const m10 = n % 10;
+  const m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return "партію";
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return "партії";
+  return "партій";
+}
+
+function StopButton({ onStop }: { onStop: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onStop}
+      className="pointer-events-auto rounded-md border border-slate-300 bg-white px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+    >
+      Зупинити
+    </button>
+  );
+}
 
 function months(n: number) {
   const m10 = n % 10;
@@ -74,7 +97,7 @@ function months(n: number) {
 }
 
 /** Перше завантаження гравця: даних на екрані ще немає. */
-export function LoadingPanel({ progress }: { progress: Progress | null }) {
+export function LoadingPanel({ progress, onStop }: { progress: Progress | null; onStop?: () => void }) {
   const multi = !!progress && progress.total > 1;
   const pct = multi ? (progress.loaded / progress.total) * 100 : 0;
   return (
@@ -91,12 +114,13 @@ export function LoadingPanel({ progress }: { progress: Progress | null }) {
           />
         </div>
       )}
+      {onStop && progress?.unit === "games" && <StopButton onStop={onStop} />}
     </div>
   );
 }
 
 /** Компактний плаваючий бейдж поверх приглушеного контенту під час довантаження. */
-export function RefreshBadge({ progress }: { progress: Progress | null }) {
+export function RefreshBadge({ progress, onStop }: { progress: Progress | null; onStop?: () => void }) {
   const multi = !!progress && progress.total > 1;
   const pct = multi ? (progress.loaded / progress.total) * 100 : 0;
   return (
@@ -105,7 +129,11 @@ export function RefreshBadge({ progress }: { progress: Progress | null }) {
         <Spinner size="sm" />
         <div className="flex flex-col">
           <span className="font-medium text-slate-700" aria-live="polite">
-            {progress ? `Довантажуємо: ${progress.loaded} з ${progress.total} ${months(progress.total)}` : "Оновлюємо дані..."}
+            {!progress
+              ? "Оновлюємо дані..."
+              : progress.unit === "games"
+                ? `Завантажено ${progress.loaded} ${games(progress.loaded)}...`
+                : `Довантажуємо: ${progress.loaded} з ${progress.total} ${months(progress.total)}`}
           </span>
           {multi && (
             <span className="mt-1 block h-1 w-full overflow-hidden rounded-full bg-slate-100">
@@ -116,6 +144,7 @@ export function RefreshBadge({ progress }: { progress: Progress | null }) {
             </span>
           )}
         </div>
+        {onStop && progress?.unit === "games" && <StopButton onStop={onStop} />}
       </div>
     </div>
   );

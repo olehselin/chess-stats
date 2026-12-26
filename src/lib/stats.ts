@@ -1,7 +1,7 @@
-import { periodStartMs, type Game, type Period } from "./api";
+import { isValidAccuracy, periodStartMs, type NormalizedGame, type Period, type TimeClass } from "./core";
 
-export type Outcome = "win" | "draw" | "loss";
-export type TimeClass = "rapid" | "blitz" | "bullet" | "daily";
+export { isValidAccuracy };
+export type { Outcome, TimeClass } from "./core";
 export type ColorFilter = "all" | "white" | "black";
 export type Step = 50 | 100;
 export type DayFilter = "all" | "weekdays" | "weekends";
@@ -23,21 +23,6 @@ export const DEFAULT_FILTERS: Filters = {
 
 export const MIN_SAMPLE = 5;
 
-const DRAW_RESULTS = new Set([
-  "agreed",
-  "repetition",
-  "stalemate",
-  "insufficient",
-  "50move",
-  "timevsinsufficient",
-]);
-
-export function toOutcome(result: string): Outcome {
-  if (result === "win") return "win";
-  if (DRAW_RESULTS.has(result)) return "draw";
-  return "loss";
-}
-
 export interface Tally {
   games: number;
   wins: number;
@@ -54,19 +39,15 @@ export const emptyTally = (): Tally => ({ games: 0, wins: 0, draws: 0, losses: 0
 /** Мінімум проаналізованих партій, щоб середня точність не вважалась малою вибіркою. */
 export const MIN_ACC_SAMPLE = 3;
 
-export function isValidAccuracy(acc: unknown): acc is number {
-  return typeof acc === "number" && !Number.isNaN(acc) && acc > 0;
-}
-
-export function addGame(t: Tally, g: Pick<PlayerGame, "outcome" | "accuracy">) {
+export function addGame(t: Tally, g: Pick<PlayerGame, "result" | "userAccuracy">) {
   t.games++;
-  if (g.outcome === "win") t.wins++;
-  else if (g.outcome === "draw") t.draws++;
+  if (g.result === "win") t.wins++;
+  else if (g.result === "draw") t.draws++;
   else t.losses++;
-  // Партії без Game Review у середнє не входять (і не рахуються як 0%).
-  if (g.accuracy !== null) {
+  // Партії без аналізу в середнє не входять (і не рахуються як 0%).
+  if (g.userAccuracy !== undefined) {
     t.analyzedGames++;
-    t.accSum += g.accuracy;
+    t.accSum += g.userAccuracy;
   }
 }
 
@@ -88,77 +69,45 @@ export function pct(n: number, total: number): number {
   return total ? (n / total) * 100 : 0;
 }
 
-/** Партія з погляду обраного гравця, уже після спільних фільтрів. */
-export interface PlayerGame {
-  url: string;
-  endTime: number; // unix seconds
-  ownRating: number;
-  oppRating: number;
-  oppUsername: string; // у нижньому регістрі
-  outcome: Outcome;
-  /** Точність гравця з Game Review або null, якщо партію не аналізували. */
-  accuracy: number | null;
-}
+/** Партія з погляду обраного гравця, уже після спільних фільтрів (однакова для всіх платформ). */
+export type PlayerGame = NormalizedGame;
+type AnalyzedGame = PlayerGame & { userAccuracy: number };
 
-export function filterGames(games: Game[], username: string, f: Filters, now = Date.now()): PlayerGame[] {
-  const me = username.toLowerCase();
-  const start = periodStartMs(f.period, now);
-  const cutoffSec = start === null ? -Infinity : start / 1000;
-  const out: PlayerGame[] = [];
-
-  for (const g of games) {
-    if (g.end_time < cutoffSec) continue;
-    if (g.rules !== "chess") continue;
-    if (g.time_class !== f.timeClass) continue;
-    if (f.ratedOnly && g.rated !== true) continue;
-
-    const isWhite = g.white.username.toLowerCase() === me;
-    const isBlack = g.black.username.toLowerCase() === me;
-    if (!isWhite && !isBlack) continue;
-    if (f.color === "white" && !isWhite) continue;
-    if (f.color === "black" && !isBlack) continue;
-
-    const mine = isWhite ? g.white : g.black;
-    const opp = isWhite ? g.black : g.white;
-    if (typeof opp.rating !== "number") continue;
-
-    const acc = isWhite ? g.accuracies?.white : g.accuracies?.black;
-    out.push({
-      url: g.url,
-      endTime: g.end_time,
-      ownRating: mine.rating,
-      oppRating: opp.rating,
-      oppUsername: opp.username.toLowerCase(),
-      outcome: toOutcome(mine.result),
-      accuracy: isValidAccuracy(acc) ? acc : null,
-    });
-  }
-  return out;
+export function filterGames(games: NormalizedGame[], f: Filters, now = Date.now()): PlayerGame[] {
+  const start = periodStartMs(f.period, now) ?? -Infinity;
+  return games.filter(
+    (g) =>
+      g.endTimeMs >= start &&
+      g.timeClass === f.timeClass &&
+      (!f.ratedOnly || g.rated) &&
+      (f.color === "all" || g.userColor === f.color),
+  );
 }
 
 export interface Summary extends Tally {
   avgOpponent: number | null;
   avgOwn: number | null;
   /** Партія з найвищою точністю (за рівності — вищий рейтинг суперника, потім новіша). */
-  bestAccuracyGame: (PlayerGame & { accuracy: number }) | null;
+  bestAccuracyGame: AnalyzedGame | null;
 }
 
 export function summarize(games: PlayerGame[]): Summary {
   const t = emptyTally();
   let opp = 0;
   let own = 0;
-  let best: (PlayerGame & { accuracy: number }) | null = null;
+  let best: AnalyzedGame | null = null;
   for (const g of games) {
     addGame(t, g);
-    opp += g.oppRating;
-    own += g.ownRating;
-    if (g.accuracy !== null) {
+    opp += g.opponentRating;
+    own += g.userRating;
+    if (g.userAccuracy !== undefined) {
       const better =
         !best ||
-        g.accuracy > best.accuracy ||
-        (g.accuracy === best.accuracy &&
-          (g.oppRating > best.oppRating || (g.oppRating === best.oppRating && g.endTime > best.endTime)));
-      if (better) best = g as PlayerGame & { accuracy: number };
+        g.userAccuracy > best.userAccuracy ||
+        (g.userAccuracy === best.userAccuracy &&
+          (g.opponentRating > best.opponentRating ||
+            (g.opponentRating === best.opponentRating && g.endTimeMs > best.endTimeMs)));
+      if (better) best = g as AnalyzedGame;
     }
   }
   return {
@@ -181,7 +130,7 @@ export interface Row extends Tally {
 export function ratingRows(games: PlayerGame[], step: Step): Row[] {
   const map = new Map<number, Row>();
   for (const g of games) {
-    const from = Math.floor(g.oppRating / step) * step;
+    const from = Math.floor(g.opponentRating / step) * step;
     let r = map.get(from);
     if (!r) {
       r = { id: String(from), label: `${from}–${from + step - 1}`, order: from, ...emptyTally() };
@@ -227,7 +176,7 @@ export function timeOfDay(games: PlayerGame[], dayFilter: DayFilter): TimeOfDay 
   let total = 0;
 
   for (const g of games) {
-    const d = new Date(g.endTime * 1000);
+    const d = new Date(g.endTimeMs);
     const wd = d.getDay(); // 0 = Нд, 6 = Сб
     const weekend = wd === 0 || wd === 6;
     if (dayFilter === "weekdays" && weekend) continue;
@@ -278,7 +227,7 @@ export function dayOfWeek(games: PlayerGame[]): DayOfWeek {
   const grid = WEEKDAYS.map(() => TIME_SLOTS.map(emptyTally));
 
   for (const g of games) {
-    const d = new Date(g.endTime * 1000);
+    const d = new Date(g.endTimeMs);
     const di = (d.getDay() + 6) % 7; // 0 = Пн … 6 = Нд
     addGame(days[di], g);
     addGame(di >= 5 ? weekends : weekdays, g);
