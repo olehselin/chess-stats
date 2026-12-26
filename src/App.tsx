@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Controls } from "./components/Controls";
 import { CountryTab } from "./components/CountryTab";
 import { Logo } from "./components/Logo";
-import { Notice, ProgressBar } from "./components/Notice";
+import { LoadingPanel, Notice, RefreshBadge } from "./components/Notice";
+import { Spinner } from "./components/Spinner";
 import { RatingTab } from "./components/RatingTab";
 import { Summary } from "./components/Summary";
 import { TimeAndDaysTab } from "./components/TimeAndDaysTab";
@@ -73,10 +74,10 @@ export default function App() {
     document.title = username ? `${username} — PrimeMove` : APP_TITLE;
   }, [username]);
 
-  const games = useMemo(
-    () => (state.status === "ready" ? filterGames(state.games, username, filters) : null),
-    [state, username, filters],
-  );
+  // Дані на екрані: готові або попередні (під час довантаження того ж гравця).
+  const data = state.status === "ready" ? state : state.status === "loading" ? state.previous : null;
+  const refreshing = state.status === "loading" && data !== null;
+  const games = useMemo(() => (data ? filterGames(data.games, username, filters) : null), [data, username, filters]);
   const stats = useMemo(() => (games ? summarize(games) : null), [games]);
 
   const switchTab = (t: Tab) => {
@@ -134,9 +135,17 @@ export default function App() {
         <button
           type="submit"
           disabled={state.status === "loading"}
-          className="rounded-lg bg-emerald-600 px-5 py-2.5 font-medium text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-60 sm:self-start"
+          aria-busy={state.status === "loading"}
+          className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-5 py-2.5 font-medium text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-70 sm:min-w-[9.5rem] sm:self-start"
         >
-          Показати
+          {state.status === "loading" ? (
+            <>
+              <Spinner size="sm" className="text-white" />
+              Завантаження...
+            </>
+          ) : (
+            "Показати"
+          )}
         </button>
       </form>
 
@@ -151,7 +160,7 @@ export default function App() {
           </Notice>
         )}
 
-        {state.status === "loading" && <ProgressBar progress={state.progress} />}
+        {state.status === "loading" && !data && <LoadingPanel progress={state.progress} />}
 
         {state.status === "error" && state.kind === "notfound" && (
           <Notice tone="warn" title="Гравця не знайдено">
@@ -176,75 +185,81 @@ export default function App() {
           </Notice>
         )}
 
-        {state.status === "ready" && stats && games && (
-          <>
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <h2 className="text-lg font-semibold">
-                <a
-                  href={`https://www.chess.com/member/${username}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="hover:underline"
-                >
-                  {username}
-                </a>{" "}
-                <span className="font-normal text-slate-500">
-                  · {filters.timeClass[0].toUpperCase() + filters.timeClass.slice(1)} · {PERIOD_TEXT[filters.period]}
-                </span>
-              </h2>
-              <div className="flex flex-col gap-1 sm:items-end">
-                <UpdatedAt at={state.updatedAt} onRefresh={() => setReloadKey((k) => k + 1)} />
-                {filters.period !== "all" && state.archivesTotal > 0 && (
-                  <span className="text-xs text-slate-400">
-                    Завантажено лише потрібні місяці. Повна історія — «Весь час».
+        {data && stats && games && (
+          <div className="relative">
+            {refreshing && <RefreshBadge progress={state.progress} />}
+            <div
+              aria-busy={refreshing}
+              className={`space-y-5 transition-opacity duration-200 ${refreshing ? "pointer-events-none opacity-50" : ""}`}
+            >
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <h2 className="text-lg font-semibold">
+                  <a
+                    href={`https://www.chess.com/member/${username}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="hover:underline"
+                  >
+                    {username}
+                  </a>{" "}
+                  <span className="font-normal text-slate-500">
+                    · {filters.timeClass[0].toUpperCase() + filters.timeClass.slice(1)} · {PERIOD_TEXT[filters.period]}
                   </span>
+                </h2>
+                <div className="flex flex-col gap-1 sm:items-end">
+                  <UpdatedAt at={data.updatedAt} onRefresh={() => setReloadKey((k) => k + 1)} />
+                  {filters.period !== "all" && data.archivesTotal > 0 && (
+                    <span className="text-xs text-slate-400">
+                      Завантажено лише потрібні місяці. Повна історія — «Весь час».
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {stats.games > 0 && <Summary stats={stats} />}
+              <div role="tablist" aria-label="Розріз статистики" className="-mx-4 flex gap-1 overflow-x-auto border-b border-slate-200 px-4 sm:mx-0 sm:px-0">
+                {TABS.map((t) => {
+                  const active = t.id === tab;
+                  return (
+                    <button
+                      key={t.id}
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => switchTab(t.id)}
+                      className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition sm:px-4 ${
+                        active
+                          ? "border-emerald-600 text-slate-900"
+                          : "border-transparent text-slate-500 hover:text-slate-800"
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <div role="tabpanel">
+                {tab === "time" && filters.timeClass === "daily" ? (
+                  <TimeAndDaysTab games={games} isDaily />
+                ) : stats.games === 0 ? (
+                  <Notice tone="info" title="Немає ігор за обраними фільтрами">
+                    {data.archivesTotal === 0
+                      ? "У цього гравця ще немає зіграних партій."
+                      : "Спробуйте збільшити період, змінити контроль часу або колір чи вимкнути «Тільки рейтингові»."}
+                  </Notice>
+                ) : tab === "rating" ? (
+                  <RatingTab games={games} />
+                ) : tab === "time" ? (
+                  <TimeAndDaysTab games={games} isDaily={false} />
+                ) : null}
+                {/* Вкладка країн лишається змонтованою, щоб завантаження профілів не переривалось при перемиканні вкладок */}
+                {stats.games > 0 && (
+                  <div hidden={tab !== "country"}>
+                    <CountryTab games={games} />
+                  </div>
                 )}
               </div>
             </div>
-
-            {stats.games > 0 && <Summary stats={stats} />}
-            <div role="tablist" aria-label="Розріз статистики" className="-mx-4 flex gap-1 overflow-x-auto border-b border-slate-200 px-4 sm:mx-0 sm:px-0">
-              {TABS.map((t) => {
-                const active = t.id === tab;
-                return (
-                  <button
-                    key={t.id}
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => switchTab(t.id)}
-                    className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition sm:px-4 ${
-                      active
-                        ? "border-emerald-600 text-slate-900"
-                        : "border-transparent text-slate-500 hover:text-slate-800"
-                    }`}
-                  >
-                    {t.label}
-                  </button>
-                );
-              })}
-            </div>
-            <div role="tabpanel">
-              {tab === "time" && filters.timeClass === "daily" ? (
-                <TimeAndDaysTab games={games} isDaily />
-              ) : stats.games === 0 ? (
-                <Notice tone="info" title="Немає ігор за обраними фільтрами">
-                  {state.archivesTotal === 0
-                    ? "У цього гравця ще немає зіграних партій."
-                    : "Спробуйте збільшити період, змінити контроль часу або колір чи вимкнути «Тільки рейтингові»."}
-                </Notice>
-              ) : tab === "rating" ? (
-                <RatingTab games={games} />
-              ) : tab === "time" ? (
-                <TimeAndDaysTab games={games} isDaily={false} />
-              ) : null}
-              {/* Вкладка країн лишається змонтованою, щоб завантаження профілів не переривалось при перемиканні вкладок */}
-              {stats.games > 0 && (
-                <div hidden={tab !== "country"}>
-                  <CountryTab games={games} />
-                </div>
-              )}
-            </div>
-          </>
+          </div>
         )}
       </main>
     </div>

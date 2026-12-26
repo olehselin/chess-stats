@@ -201,7 +201,7 @@ export async function loadGames(
   onProgress: (p: Progress) => void,
   signal?: AbortSignal,
   force = false,
-): Promise<{ games: Game[]; archivesTotal: number; updatedAt: number }> {
+): Promise<LoadResult> {
   const key = username.toLowerCase();
   if (force) {
     // Примусове оновлення: перезапитуємо список архівів і поточний місяць (минулі місяці вже не змінюються).
@@ -232,6 +232,16 @@ export async function loadGames(
   };
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, queue.length) }, worker));
 
+  return assemble(key, all, needed, results);
+}
+
+export interface LoadResult {
+  games: Game[];
+  archivesTotal: number;
+  updatedAt: number;
+}
+
+function assemble(key: string, all: string[], needed: string[], results: Map<string, Game[]>): LoadResult {
   const games: Game[] = [];
   for (const url of needed) games.push(...(results.get(url) ?? []));
 
@@ -242,6 +252,21 @@ export async function loadGames(
   return { games, archivesTotal: all.length, updatedAt };
 }
 
-export function cachedMonthsCount() {
-  return monthCache.size;
+/**
+ * Синхронна спроба зібрати ігри лише з кешу (без мережі). Повертає null, якщо
+ * хоч чогось бракує — тоді потрібне справжнє завантаження.
+ */
+export function loadGamesFromCache(username: string, period: Period): LoadResult | null {
+  const key = username.toLowerCase();
+  const list = archiveListCache.get(key);
+  if (!list || Date.now() - list.at >= ARCHIVE_LIST_TTL) return null;
+  const needed = selectArchives(list.urls, period).slice().reverse();
+  const results = new Map<string, Game[]>();
+  for (const url of needed) {
+    const cached = getCachedMonth(url);
+    if (!cached) return null;
+    results.set(url, cached);
+  }
+  return assemble(key, list.urls, needed, results);
 }
+
