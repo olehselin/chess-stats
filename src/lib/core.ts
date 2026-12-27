@@ -10,6 +10,41 @@ export const PLATFORM_NAME: Record<Platform, string> = {
 export type TimeClass = "rapid" | "blitz" | "bullet" | "daily" | "classical" | "correspondence";
 export type Outcome = "win" | "draw" | "loss";
 
+/** Як закінчилась партія (однаково для обох платформ). */
+export type Termination =
+  | "checkmate"
+  | "resignation"
+  | "timeout"
+  | "abandoned"
+  | "stalemate"
+  | "repetition"
+  | "insufficient"
+  | "agreed"
+  | "fifty_move"
+  | "time_vs_insufficient"
+  | "draw_other"
+  | "other";
+
+const DRAW_TERMINATIONS = new Set<Termination>([
+  "stalemate",
+  "repetition",
+  "insufficient",
+  "agreed",
+  "fifty_move",
+  "time_vs_insufficient",
+  "draw_other",
+]);
+
+export function isDrawTermination(t: Termination) {
+  return DRAW_TERMINATIONS.has(t);
+}
+
+/** Узгоджує причину з результатом: нічия завжди має «нічийну» причину, перемога/поразка — ні. */
+export function fitTermination(t: Termination, result: Outcome): Termination {
+  if (result === "draw") return isDrawTermination(t) ? t : "draw_other";
+  return isDrawTermination(t) ? "other" : t;
+}
+
 /** Партія з погляду обраного гравця — однакова для Chess.com і Lichess. */
 export interface NormalizedGame {
   id: string;
@@ -23,6 +58,7 @@ export interface NormalizedGame {
   opponentUsername: string;
   opponentRating: number;
   result: Outcome;
+  termination: Termination;
   /** Точність гравця з аналізу партії; немає, якщо партію не аналізували. */
   userAccuracy?: number;
 }

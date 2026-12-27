@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Controls, TIME_CLASS_LABEL, timeClassesFor } from "./components/Controls";
 import { CountryTab } from "./components/CountryTab";
+import { FinalsTab } from "./components/FinalsTab";
 import { Logo } from "./components/Logo";
 import { LoadingPanel, Notice, RefreshBadge } from "./components/Notice";
 import { Spinner } from "./components/Spinner";
@@ -61,16 +62,17 @@ function fitFilters(f: Filters, platform: Platform): Filters {
 const APP_NAME = "PrimeMove";
 const APP_TITLE = `${APP_NAME} — Chess.com & Lichess Analytics`;
 
-type Tab = "rating" | "time" | "country";
+type Tab = "rating" | "time" | "finals" | "country";
 
 function readTabFromUrl(): Tab {
   const t = new URLSearchParams(window.location.search).get("tab");
-  return t === "time" || t === "country" ? t : "rating";
+  return t === "time" || t === "finals" || t === "country" ? t : "rating";
 }
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "rating", label: "За рейтингом суперника" },
   { id: "time", label: "Час і дні" },
+  { id: "finals", label: "Фінали" },
   { id: "country", label: "За країнами" },
 ];
 
@@ -336,6 +338,8 @@ export default function App() {
                   <RatingTab games={games} />
                 ) : tab === "time" ? (
                   <TimeAndDaysTab games={games} isDaily={false} period={filters.period} />
+                ) : tab === "finals" ? (
+                  <FinalsTab games={games} platform={data.platform} />
                 ) : null}
                 {/* Вкладка країн лишається змонтованою, щоб завантаження профілів не переривалось при перемиканні вкладок */}
                 {stats.games > 0 && (

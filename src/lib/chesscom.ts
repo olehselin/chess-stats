@@ -13,6 +13,7 @@ import {
   type Outcome,
   type Period,
   type Progress,
+  type Termination,
   type TimeClass,
 } from "./core";
 
@@ -208,6 +209,32 @@ function toOutcome(result: string): Outcome {
   return "loss";
 }
 
+const DECISIVE: Record<string, Termination> = {
+  checkmated: "checkmate",
+  resigned: "resignation",
+  timeout: "timeout",
+  abandoned: "abandoned",
+};
+
+const DRAWN: Record<string, Termination> = {
+  stalemate: "stalemate",
+  repetition: "repetition",
+  insufficient: "insufficient",
+  agreed: "agreed",
+  "50move": "fifty_move",
+  timevsinsufficient: "time_vs_insufficient",
+};
+
+/**
+ * У переможця в result просто "win", тож причину перемоги беремо з result суперника,
+ * причину поразки — з result самого гравця, нічиєї — з будь-кого з них.
+ */
+function chessComTermination(outcome: Outcome, mine: string, opp: string): Termination {
+  if (outcome === "win") return DECISIVE[opp] ?? "other";
+  if (outcome === "loss") return DECISIVE[mine] ?? "other";
+  return DRAWN[mine] ?? DRAWN[opp] ?? "draw_other";
+}
+
 const TIME_CLASSES = new Set<string>(["rapid", "blitz", "bullet", "daily"]);
 
 /** Chess.com → NormalizedGame; null для варіантів, чужих партій і партій без рейтингу суперника. */
@@ -220,6 +247,7 @@ export function normalizeChessCom(g: Game, me: string): NormalizedGame | null {
   const opp = isWhite ? g.black : g.white;
   if (typeof opp.rating !== "number") return null;
   const acc = isWhite ? g.accuracies?.white : g.accuracies?.black;
+  const result = toOutcome(mine.result);
   return {
     id: g.url,
     url: g.url,
@@ -230,7 +258,8 @@ export function normalizeChessCom(g: Game, me: string): NormalizedGame | null {
     userRating: mine.rating,
     opponentUsername: opp.username.toLowerCase(),
     opponentRating: opp.rating,
-    result: toOutcome(mine.result),
+    result,
+    termination: chessComTermination(result, mine.result, opp.result),
     ...(isValidAccuracy(acc) ? { userAccuracy: acc } : {}),
   };
 }

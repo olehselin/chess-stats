@@ -2,6 +2,7 @@
 
 import {
   ApiError,
+  fitTermination,
   isAbort,
   sleep,
   isValidAccuracy,
@@ -10,7 +11,9 @@ import {
   type LoadResult,
   type NormalizedGame,
   type Period,
+  type Outcome,
   type Progress,
+  type Termination,
   type TimeClass,
 } from "./core";
 
@@ -48,6 +51,26 @@ const SPEEDS: Record<string, TimeClass> = {
   correspondence: "correspondence",
 };
 
+/** Причина з game.status. "timeout" на Lichess — вихід/дисконект, а не прапорець. */
+function lichessTermination(g: LichessGame): Termination {
+  switch (g.status) {
+    case "mate":
+      return "checkmate";
+    case "resign":
+      return "resignation";
+    case "outoftime":
+      return g.winner ? "timeout" : "time_vs_insufficient";
+    case "timeout":
+      return "abandoned";
+    case "stalemate":
+      return "stalemate";
+    case "draw":
+      return "draw_other";
+    default:
+      return "other";
+  }
+}
+
 /** Lichess → NormalizedGame; null для варіантів, скасованих партій, ігор проти AI і чужих партій. */
 export function normalizeLichess(g: LichessGame, me: string): NormalizedGame | null {
   if (g.variant !== "standard") return null;
@@ -64,6 +87,7 @@ export function normalizeLichess(g: LichessGame, me: string): NormalizedGame | n
   if (typeof mine.rating !== "number" || typeof opp.rating !== "number") return null;
 
   const acc = mine.analysis?.accuracy;
+  const result: Outcome = !g.winner ? "draw" : g.winner === userColor ? "win" : "loss";
   return {
     id: g.id,
     url: `${LICHESS}/${g.id}`,
@@ -74,7 +98,8 @@ export function normalizeLichess(g: LichessGame, me: string): NormalizedGame | n
     userRating: mine.rating,
     opponentUsername: opp.user!.id,
     opponentRating: opp.rating,
-    result: !g.winner ? "draw" : g.winner === userColor ? "win" : "loss",
+    result,
+    termination: fitTermination(lichessTermination(g), result),
     ...(isValidAccuracy(acc) ? { userAccuracy: acc } : {}),
   };
 }
