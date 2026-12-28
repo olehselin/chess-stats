@@ -5,6 +5,7 @@ import { FinalsTab } from "./components/FinalsTab";
 import { Logo } from "./components/Logo";
 import { LoadingPanel, Notice, RefreshBadge } from "./components/Notice";
 import { Spinner } from "./components/Spinner";
+import { ProfileHeader } from "./components/PlayerAvatar";
 import { RatingTab } from "./components/RatingTab";
 import { StreaksBar } from "./components/StreaksBar";
 import { Summary } from "./components/Summary";
@@ -12,6 +13,7 @@ import { TimeAndDaysTab } from "./components/TimeAndDaysTab";
 import { UpdatedAt } from "./components/UpdatedAt";
 import { UsernameInput } from "./components/UsernameInput";
 import { addRecent, loadRecent, removeRecent } from "./lib/recentUsers";
+import { useProfile } from "./lib/profile";
 import { calculateStreaks } from "./lib/streaks";
 import { isCorrespondence, PLATFORM_NAME, type Platform } from "./lib/core";
 import { LICHESS } from "./lib/lichess";
@@ -98,6 +100,8 @@ export default function App() {
   const [tab, setTab] = useState<Tab>(readTabFromUrl);
 
   const { state, stop } = useGames(platform, username, filters.period, reloadKey);
+  // Окремий незалежний запит: помилка чи затримка профілю не впливає на статистику.
+  const profile = useProfile(platform, username);
   const [recent, setRecent] = useState(loadRecent);
   // Написання ніка так, як його ввели (username у стані — у нижньому регістрі).
   const typed = useRef<{ platform: Platform; spelling: string } | null>(null);
@@ -290,19 +294,13 @@ export default function App() {
               className={`space-y-5 transition-opacity duration-200 ${refreshing ? "pointer-events-none opacity-50" : ""}`}
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
-                <h2 className="text-lg font-semibold">
-                  <a
-                    href={profileUrl(data.platform, username)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="hover:underline"
-                  >
-                    {username}
-                  </a>{" "}
-                  <span className="font-normal text-slate-500">
-                    · {PLATFORM_NAME[data.platform]} · {TIME_CLASS_LABEL[filters.timeClass]} · {PERIOD_TEXT[filters.period]}
-                  </span>
-                </h2>
+                <ProfileHeader
+                  platform={data.platform}
+                  username={data.username}
+                  fallbackUrl={profileUrl(data.platform, data.username)}
+                  profile={profile}
+                  subtitle={`${TIME_CLASS_LABEL[filters.timeClass]} · ${PERIOD_TEXT[filters.period]}`}
+                />
                 <div className="flex flex-col gap-1 sm:items-end">
                   <UpdatedAt at={data.updatedAt} onRefresh={() => setReloadKey((k) => k + 1)} />
                   {data.platform === "chesscom" && filters.period !== "all" && data.archivesTotal > 0 && (
