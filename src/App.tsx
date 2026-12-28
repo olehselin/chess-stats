@@ -6,11 +6,13 @@ import { Logo } from "./components/Logo";
 import { LoadingPanel, Notice, RefreshBadge } from "./components/Notice";
 import { Spinner } from "./components/Spinner";
 import { RatingTab } from "./components/RatingTab";
+import { StreaksBar } from "./components/StreaksBar";
 import { Summary } from "./components/Summary";
 import { TimeAndDaysTab } from "./components/TimeAndDaysTab";
 import { UpdatedAt } from "./components/UpdatedAt";
 import { UsernameInput } from "./components/UsernameInput";
 import { addRecent, loadRecent, removeRecent } from "./lib/recentUsers";
+import { calculateStreaks } from "./lib/streaks";
 import { isCorrespondence, PLATFORM_NAME, type Platform } from "./lib/core";
 import { LICHESS } from "./lib/lichess";
 import { DEFAULT_FILTERS, filterGames, gamesPerDay, summarize, type Filters } from "./lib/stats";
@@ -134,6 +136,7 @@ export default function App() {
   const games = useMemo(() => (data ? filterGames(data.games, filters) : null), [data, filters]);
   const stats = useMemo(() => (games ? summarize(games) : null), [games]);
   const perDay = useMemo(() => (games ? gamesPerDay(games, filters.period) : null), [games, filters.period]);
+  const streaks = useMemo(() => (games ? calculateStreaks(games) : null), [games]);
 
   const switchTab = (t: Tab) => {
     setTab(t);
@@ -326,6 +329,7 @@ export default function App() {
               )}
 
               {stats.games > 0 && perDay && <Summary stats={stats} perDay={perDay} />}
+              {stats.games > 0 && streaks && <StreaksBar streaks={streaks} />}
               <div role="tablist" aria-label="Розріз статистики" className="-mx-4 flex gap-1 overflow-x-auto border-b border-slate-200 px-4 sm:mx-0 sm:px-0">
                 {TABS.map((t) => {
                   const active = t.id === tab;

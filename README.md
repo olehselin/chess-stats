@@ -17,6 +17,7 @@ npm run build    # статична збірка в dist/
 - `src/lib/lichess.ts`: адаптер Lichess — NDJSON-стрім `/api/games/user` (`accuracy=true`, `moves=false`, `since`) з буферизацією рядків, зупинка з показом уже отриманих партій, кеш із повторним використанням ширшого періоду, строго один запит одночасно.
 - `src/lib/source.ts`, `src/lib/useGames.ts`: вибір адаптера за платформою, миттєвий результат із кешу без спінера.
 - `src/lib/finals.ts`: причини завершення партій (`termination` у `NormalizedGame`), баланс по часу, стійкість, головний сценарій перемог.
+- `src/lib/streaks.ts`, `src/components/StreaksBar.tsx`: найдовші серії перемог і поразок (нічия перериває обидві), поточна серія й останні 10 партій з посиланнями.
 - `src/lib/recentUsers.ts`, `src/components/UsernameInput.tsx`: історія успішно завантажених ніків (до 8 на платформу, localStorage) і власний список підказок із клавіатурною навігацією.
 - `src/lib/stats.ts`: фільтри, діапазони рейтингу, Score %, точність (Game Review на Chess.com, комп'ютерний аналіз на Lichess; партії без аналізу в середнє не входять).
 - `src/lib/countries.ts`: країни суперників — на Chess.com профіль на кожного (черга по 3 запити), на Lichess batch `POST /api/users` по 300; окремий кеш у localStorage для кожної платформи, назви через Intl.DisplayNames, emoji-прапори.
