@@ -12,6 +12,7 @@ import {
 } from "../lib/stats";
 import { Segmented } from "./Controls";
 import { Notice } from "./Notice";
+import { PerfPeakBanner, PerfTooltipLine } from "./Perf";
 import { StatsTable } from "./StatsTable";
 
 const DAY_OPTIONS = [
@@ -19,6 +20,8 @@ const DAY_OPTIONS = [
   { value: "weekdays" as const, label: "Будні (Пн–Пт)" },
   { value: "weekends" as const, label: "Вихідні (Сб–Нд)" },
 ];
+
+const SLOT_PHRASE: Record<string, string> = { morning: "зранку", day: "вдень", evening: "ввечері", night: "вночі" };
 
 function Insight({ tone, title, row }: { tone: "good" | "bad"; title: string; row: Row | null }) {
   const styles =
@@ -106,6 +109,7 @@ function HourlyChart({ hours }: { hours: Tally[] }) {
                         Точність {formatAcc(h.accSum / h.analyzedGames)}% · {h.analyzedGames} проаналізовано
                       </div>
                     )}
+                    <PerfTooltipLine t={h} />
                   </>
                 ) : (
                   <div className="text-slate-300">Немає ігор</div>
@@ -158,6 +162,7 @@ export function TimeOfDayTab({ games, isDaily }: { games: PlayerGame[]; isDaily:
         </Notice>
       ) : (
         <>
+          <PerfPeakBanner rows={data.slots} phrase={(r) => SLOT_PHRASE[r.id] ?? r.label} conj="але" />
           <div className="flex flex-col gap-3 sm:flex-row">
             <Insight tone="good" title="Найкращий час" row={best} />
             <Insight tone="bad" title="Найскладніший час" row={worst} />

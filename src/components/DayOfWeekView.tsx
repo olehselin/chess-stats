@@ -13,6 +13,7 @@ import {
   type Tally,
 } from "../lib/stats";
 import { Notice } from "./Notice";
+import { PerfPeakBanner, PerfTooltipLine } from "./Perf";
 import { StatsTable } from "./StatsTable";
 
 const SLOT_COLUMNS = [
@@ -21,6 +22,16 @@ const SLOT_COLUMNS = [
   { short: "Вечір", range: "18–23" },
   { short: "Ніч", range: "00–05" },
 ];
+
+const DAY_PHRASE: Record<string, string> = {
+  mon: "по понеділках",
+  tue: "по вівторках",
+  wed: "по середах",
+  thu: "по четвергах",
+  fri: "по пʼятницях",
+  sat: "по суботах",
+  sun: "по неділях",
+};
 
 function DayInsight({ tone, title, row }: { tone: "good" | "bad"; title: string; row: Row | null }) {
   const styles =
@@ -153,6 +164,7 @@ function HeatRow({ di, cells }: { di: number; cells: Tally[] }) {
                       Точність {formatAcc(acc)}% · {t.analyzedGames} проаналізовано
                     </div>
                   )}
+                  <PerfTooltipLine t={t} />
                 </>
               ) : (
                 <div className="text-slate-300">Немає ігор</div>
@@ -180,6 +192,7 @@ export function DayOfWeekView({ games }: { games: PlayerGame[] }) {
   return (
     <div className="space-y-4">
       <div className="text-right text-xs text-slate-400">Дні за вашою таймзоною: {tz}</div>
+      <PerfPeakBanner rows={data.days} phrase={(r) => DAY_PHRASE[r.id] ?? r.label} conj="а" />
       <div className="grid gap-3 sm:grid-cols-3">
         <DayInsight tone="good" title="Найсильніший день" row={best} />
         <DayInsight tone="bad" title="Найскладніший день" row={worst} />

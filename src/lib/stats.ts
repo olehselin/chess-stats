@@ -1,3 +1,4 @@
+import { perfSample, performanceFromSamples, type Performance, type PerfSample } from "./performance";
 import { isValidAccuracy, PERIOD_DAYS, periodStartMs, type NormalizedGame, type Period, type TimeClass } from "./core";
 
 export { isValidAccuracy };
@@ -32,15 +33,32 @@ export interface Tally {
   analyzedGames: number;
   /** Сума точності по проаналізованих партіях. */
   accSum: number;
+  /** Партії з валідними рейтингами — для Performance Rating. */
+  perf: PerfSample[];
 }
 
-export const emptyTally = (): Tally => ({ games: 0, wins: 0, draws: 0, losses: 0, analyzedGames: 0, accSum: 0 });
+export const emptyTally = (): Tally => ({
+  games: 0,
+  wins: 0,
+  draws: 0,
+  losses: 0,
+  analyzedGames: 0,
+  accSum: 0,
+  perf: [],
+});
+
+/** Performance Rating групи (null, якщо немає партій з рейтингами). */
+export function perfOf(t: Tally): Performance | null {
+  return performanceFromSamples(t.perf);
+}
 
 /** Мінімум проаналізованих партій, щоб середня точність не вважалась малою вибіркою. */
 export const MIN_ACC_SAMPLE = 3;
 
-export function addGame(t: Tally, g: Pick<PlayerGame, "result" | "userAccuracy">) {
+export function addGame(t: Tally, g: Pick<PlayerGame, "result" | "userAccuracy" | "opponentRating" | "userRating">) {
   t.games++;
+  const ps = perfSample(g);
+  if (ps) t.perf.push(ps);
   if (g.result === "win") t.wins++;
   else if (g.result === "draw") t.draws++;
   else t.losses++;

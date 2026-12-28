@@ -1,13 +1,17 @@
 import {
   avgAccuracy,
   formatAcc,
+  gamesWord,
   perDayCaption,
   perDayTooltip,
   perDayValue,
+  perfOf,
   score,
   type GamesPerDay,
   type Summary as SummaryData,
 } from "../lib/stats";
+import { MIN_PERF_SAMPLE, PERF_TOOLTIP } from "../lib/performance";
+import { DeltaBadge } from "./Perf";
 import { ResultBar, scoreColor } from "./ResultBar";
 
 const ACC_HINT = "Враховуються лише проаналізовані партії: Game Review на Chess.com або комп'ютерний аналіз на Lichess.";
@@ -18,14 +22,16 @@ function Card({
   children,
   hint,
   title,
+  className = "",
 }: {
   label: string;
   children: React.ReactNode;
   hint?: string;
   title?: string;
+  className?: string;
 }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm" title={title}>
+    <div className={`rounded-xl border border-slate-200 bg-white p-4 shadow-sm ${className}`} title={title}>
       <div className="flex items-center gap-1 text-xs font-medium uppercase tracking-wide text-slate-500">
         {label}
         {title && (
@@ -97,11 +103,30 @@ function BestAccuracy({ best }: { best: SummaryData["bestAccuracyGame"] }) {
 export function Summary({ stats, perDay }: { stats: SummaryData; perDay: GamesPerDay }) {
   const s = score(stats);
   const acc = avgAccuracy(stats);
+  const perf = perfOf(stats);
+  const showPerf = perf !== null && perf.sampleSize >= MIN_PERF_SAMPLE;
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-      <Card label="Всього ігор" hint={stats.avgOwn ? `Ваш сер. рейтинг: ${stats.avgOwn}` : undefined}>
-        {stats.games}
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <Card
+        label="Performance Rating"
+        title={PERF_TOOLTIP}
+        className="col-span-2"
+        hint={
+          perf
+            ? `твій середній рейтинг: ${perf.avgUserRating}${showPerf ? ` · ${perf.sampleSize} ${gamesWord(perf.sampleSize)}` : ` · потрібно ≥ ${MIN_PERF_SAMPLE} гри`}`
+            : "немає партій з рейтингами"
+        }
+      >
+        {showPerf ? (
+          <span className="inline-flex items-center gap-2">
+            {perf.performance}
+            <DeltaBadge delta={perf.delta} size="md" />
+          </span>
+        ) : (
+          <span className="text-slate-300">—</span>
+        )}
       </Card>
+      <Card label="Всього ігор">{stats.games}</Card>
       <Card label="W / D / L">
         <span className="text-emerald-600">{stats.wins}</span>
         <span className="text-slate-300"> / </span>
@@ -128,10 +153,10 @@ export function Summary({ stats, perDay }: { stats: SummaryData; perDay: GamesPe
         {perDayValue(perDay)}
         <span className="text-base font-normal text-slate-400"> / день</span>
       </Card>
-      <div className="col-span-2 sm:col-span-3 lg:col-span-6">
+      <div className="col-span-2 sm:col-span-4">
         <ResultBar wins={stats.wins} draws={stats.draws} losses={stats.losses} tall />
       </div>
-      <div className="col-span-2 sm:col-span-3 lg:col-span-6">
+      <div className="col-span-2 sm:col-span-4">
         <BestAccuracy best={stats.bestAccuracyGame} />
       </div>
     </div>

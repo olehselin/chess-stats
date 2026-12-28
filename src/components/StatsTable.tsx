@@ -1,11 +1,15 @@
 import { useMemo, useState } from "react";
-import { avgAccuracy, formatAcc, MIN_ACC_SAMPLE, MIN_SAMPLE, pct, score, type Row } from "../lib/stats";
+import type { Performance } from "../lib/performance";
+import { avgAccuracy, formatAcc, MIN_ACC_SAMPLE, MIN_SAMPLE, pct, perfOf, score, type Row } from "../lib/stats";
+import { PerfValue, perfTitle } from "./Perf";
 import { ResultBar, scoreColor } from "./ResultBar";
 
-type SortKey = "group" | "games" | "wins" | "draws" | "losses" | "score" | "acc";
+type SortKey = "group" | "games" | "wins" | "draws" | "losses" | "score" | "acc" | "perf";
+/** Рядок разом із його Performance, щоб не рахувати бінарний пошук у кожному порівнянні. */
+type PRow = Row & { p: Performance | null };
 type Sort = { key: SortKey; dir: "asc" | "desc" };
 
-const sortValue: Record<SortKey, (r: Row) => number> = {
+const sortValue: Record<SortKey, (r: PRow) => number> = {
   group: (r) => r.order,
   games: (r) => r.games,
   wins: (r) => pct(r.wins, r.games),
@@ -13,6 +17,7 @@ const sortValue: Record<SortKey, (r: Row) => number> = {
   losses: (r) => pct(r.losses, r.games),
   score: (r) => score(r),
   acc: (r) => avgAccuracy(r) ?? -1, // рядки без аналізу — в кінці при сортуванні за спаданням
+  perf: (r) => r.p?.performance ?? -1,
 };
 
 function accTitle(r: Row) {
@@ -127,12 +132,13 @@ export function StatsTable({
 }) {
   const [sort, setSort] = useState<Sort>({ key: "group", dir: defaultDir });
 
+  const withPerf = useMemo<PRow[]>(() => rows.map((r) => ({ ...r, p: perfOf(r) })), [rows]);
   const sorted = useMemo(() => {
-    if (externalOrder) return rows;
+    if (externalOrder) return withPerf;
     const fn = sortValue[sort.key];
     const m = sort.dir === "asc" ? 1 : -1;
-    return [...rows].sort((a, b) => (fn(a) - fn(b)) * m || a.order - b.order);
-  }, [rows, sort, externalOrder]);
+    return [...withPerf].sort((a, b) => (fn(a) - fn(b)) * m || a.order - b.order);
+  }, [withPerf, sort, externalOrder]);
 
   const handleSort = (key: SortKey) =>
     setSort((s) =>
@@ -148,7 +154,7 @@ export function StatsTable({
     <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
       {/* Десктоп / планшет */}
       <div className="hidden overflow-x-auto md:block">
-        <table className="w-full min-w-[760px] text-sm">
+        <table className="w-full min-w-[860px] text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
             <tr>
               <SortHeader k="group" label={groupLabel} sort={sort} onSort={onSort} align="left" />
@@ -161,6 +167,7 @@ export function StatsTable({
               <SortHeader k="losses" label="Поразки" sort={sort} onSort={onSort} />
               <SortHeader k="score" label="Score" sort={sort} onSort={onSort} />
               <SortHeader k="acc" label="Точність" sort={sort} onSort={onSort} />
+              <SortHeader k="perf" label="Perf" sort={sort} onSort={onSort} />
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -183,6 +190,9 @@ export function StatsTable({
                   </td>
                   <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums" title={accTitle(r)}>
                     <Accuracy r={r} />
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums" title={perfTitle(r.p)}>
+                    <PerfValue p={r.p} />
                   </td>
                 </tr>
               );
@@ -213,6 +223,7 @@ export function StatsTable({
             <option value="score:desc">Score ↓</option>
             <option value="score:asc">Score ↑</option>
             <option value="acc:desc">Точність ↓</option>
+            <option value="perf:desc">Perf ↓</option>
           </select>
         </div>
         <ul className="divide-y divide-slate-100">
@@ -231,11 +242,14 @@ export function StatsTable({
                 <div className="mt-2">
                   <ResultBar wins={r.wins} draws={r.draws} losses={r.losses} />
                 </div>
-                <div className="mt-1.5 flex justify-between text-xs tabular-nums text-slate-500">
+                <div className="mt-1.5 flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs tabular-nums text-slate-500">
                   <span>
                     {r.games} ігор
                     <span className="ml-2" title={accTitle(r)}>
                       · Точн. <Accuracy r={r} />
+                    </span>
+                    <span className="ml-2" title={perfTitle(r.p)}>
+                      · Perf <PerfValue p={r.p} />
                     </span>
                   </span>
                   <span>
