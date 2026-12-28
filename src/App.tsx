@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Controls, TIME_CLASS_LABEL, timeClassesFor } from "./components/Controls";
 import { CountryTab } from "./components/CountryTab";
 import { FinalsTab } from "./components/FinalsTab";
@@ -9,6 +9,8 @@ import { RatingTab } from "./components/RatingTab";
 import { Summary } from "./components/Summary";
 import { TimeAndDaysTab } from "./components/TimeAndDaysTab";
 import { UpdatedAt } from "./components/UpdatedAt";
+import { UsernameInput } from "./components/UsernameInput";
+import { addRecent, loadRecent, removeRecent } from "./lib/recentUsers";
 import { isCorrespondence, PLATFORM_NAME, type Platform } from "./lib/core";
 import { LICHESS } from "./lib/lichess";
 import { DEFAULT_FILTERS, filterGames, gamesPerDay, summarize, type Filters } from "./lib/stats";
@@ -94,6 +96,19 @@ export default function App() {
   const [tab, setTab] = useState<Tab>(readTabFromUrl);
 
   const { state, stop } = useGames(platform, username, filters.period, reloadKey);
+  const [recent, setRecent] = useState(loadRecent);
+  // Написання ніка так, як його ввели (username у стані — у нижньому регістрі).
+  const typed = useRef<{ platform: Platform; spelling: string } | null>(null);
+
+  // В історію — лише після успішного завантаження (без одруківок, 404 і помилок).
+  const readyKey = state.status === "ready" ? `${state.platform}:${state.username}` : null;
+  useEffect(() => {
+    if (state.status !== "ready") return;
+    const t = typed.current;
+    const spelling =
+      t && t.platform === state.platform && t.spelling.toLowerCase() === state.username ? t.spelling : state.username;
+    setRecent((r) => addRecent(r, state.platform, spelling));
+  }, [readyKey]); // лише коли з'являється новий успішний результат
 
   useEffect(() => {
     const onPop = () => {
@@ -129,30 +144,39 @@ export default function App() {
     window.history.replaceState(null, "", url);
   };
 
+  /**
+   * Інша платформа — чистий старт: порожнє поле, без помилок і статистики, без user в URL.
+   * Порожній username скасовує незавершене завантаження (AbortController у useGames).
+   */
   const switchPlatform = (p: Platform) => {
     if (p === platform) return;
     setPlatform(p);
     setFilters((f) => fitFilters(f, p));
     setInputError(null);
-    // Уже введений нікнейм одразу шукаємо на новій платформі.
-    const u = input.trim().toLowerCase();
-    const next = USERNAME_RE[p].test(u) ? u : "";
-    setUsername(next);
-    writeUrl(next, p, true);
+    setInput("");
+    setUsername("");
+    typed.current = null;
+    writeUrl("", p, true);
   };
 
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const u = input.trim().toLowerCase();
+  const search = (raw: string) => {
+    const spelling = raw.trim();
+    const u = spelling.toLowerCase();
     if (!USERNAME_RE[platform].test(u)) {
       setInputError(USERNAME_HINT[platform]);
       return;
     }
     setInputError(null);
-    setInput(u);
+    setInput(spelling);
+    typed.current = { platform, spelling };
     writeUrl(u, platform, u !== username);
     if (u === username) setReloadKey((k) => k + 1);
     else setUsername(u);
+  };
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    search(input);
   };
 
   return (
@@ -188,18 +212,15 @@ export default function App() {
           })}
         </div>
         <div className="flex-1">
-          <label htmlFor="user" className="sr-only">
-            Нікнейм на {PLATFORM_NAME[platform]}
-          </label>
-          <input
-            id="user"
+          <UsernameInput
             value={input}
-            onChange={(e) => setInput(e.target.value)}
+            onChange={setInput}
             placeholder={PLACEHOLDER[platform]}
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            className="w-full rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-base shadow-sm outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+            label={`Нікнейм на ${PLATFORM_NAME[platform]}`}
+            recent={recent[platform]}
+            recentTitle={`Нещодавні (${PLATFORM_NAME[platform]})`}
+            onPick={search}
+            onRemove={(nick) => setRecent((r) => removeRecent(r, platform, nick))}
           />
           {inputError && <p className="mt-1.5 text-sm text-rose-600">{inputError}</p>}
         </div>
