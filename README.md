@@ -19,7 +19,7 @@ npm run build    # статична збірка в dist/
 - `src/lib/finals.ts`: причини завершення партій (`termination` у `NormalizedGame`), баланс по часу, стійкість, головний сценарій перемог.
 - `src/lib/profile.ts`, `src/components/PlayerAvatar.tsx`: профіль гравця (аватар, титул, країна) окремим запитом паралельно з іграми, кеш у пам'яті, монограма як запасний варіант.
 - `src/lib/performance.ts`, `src/components/Perf.tsx`: Performance Rating за Ело (бінарний пошук, обмеження ±400 від середнього суперника) — картка в Summary, колонка Perf у таблицях, інсайти й тултипи у «Час і дні».
-- `src/lib/streaks.ts`, `src/components/StreaksBar.tsx`: найдовші серії перемог і поразок (нічия перериває обидві), поточна серія й останні 10 партій з посиланнями.
+- `src/lib/streaks.ts`, `src/components/StreaksBar.tsx`: найдовші серії перемог і поразок (нічия перериває обидві), серія й відсоток партій без поразок, поточна серія й останні 10 партій з посиланнями.
 - `src/lib/recentUsers.ts`, `src/components/UsernameInput.tsx`: історія успішно завантажених ніків (до 8 на платформу, localStorage) і власний список підказок із клавіатурною навігацією.
 - `src/lib/stats.ts`: фільтри, діапазони рейтингу, Score %, точність (Game Review на Chess.com, комп'ютерний аналіз на Lichess; партії без аналізу в середнє не входять).
 - `src/lib/countries.ts`: країни суперників — на Chess.com профіль на кожного (черга по 3 запити), на Lichess batch `POST /api/users` по 300; окремий кеш у localStorage для кожної платформи, назви через Intl.DisplayNames, emoji-прапори.

@@ -1,5 +1,6 @@
 import type { NormalizedGame, Outcome } from "../lib/core";
-import type { Streak, Streaks } from "../lib/streaks";
+import { formatAcc } from "../lib/stats";
+import type { Streak, Streaks, UnbeatenStats, UnbeatenStreak } from "../lib/streaks";
 
 const dayMonth = new Intl.DateTimeFormat("uk", { day: "numeric", month: "short" });
 const dayMonthYear = new Intl.DateTimeFormat("uk", { day: "numeric", month: "short", year: "numeric" });
@@ -53,9 +54,62 @@ function StreakStat({ label, streak, tone }: { label: string; streak: Streak; to
   );
 }
 
-function CurrentStreak({ current }: { current: Streaks["currentStreak"] }) {
+const UNBEATEN_HINT =
+  "Найдовша серія партій підряд без жодної поразки (перемоги + нічиї). Переривається лише поразкою.";
+
+/** «7W · 2D», «тільки перемоги», «тільки нічиї» */
+function composition(s: UnbeatenStreak) {
+  if (s.draws === 0) return "тільки перемоги";
+  if (s.wins === 0) return "тільки нічиї";
+  return `${s.wins}W · ${s.draws}D`;
+}
+
+function UnbeatenStat({ streak, stats }: { streak: UnbeatenStreak; stats: UnbeatenStats }) {
+  return (
+    <div className="min-w-0 cursor-help" title={UNBEATEN_HINT}>
+      <div className="flex items-center gap-1 text-xs font-medium uppercase tracking-wide text-slate-500">
+        Без поразок
+        <span className="text-[11px] normal-case text-slate-400" aria-hidden>
+          ⓘ
+        </span>
+      </div>
+      <div className={`mt-0.5 text-lg font-semibold tabular-nums ${streak.count ? "text-sky-600" : "text-slate-300"}`}>
+        {streak.count}{" "}
+        <span className="text-sm font-normal text-slate-400">
+          {plural(streak.count, "гра", "гри", "ігор")} підряд
+        </span>
+      </div>
+      <div className="text-xs text-slate-400">
+        {streak.count && streak.startMs !== undefined && streak.endMs !== undefined
+          ? `${composition(streak)} · ${formatRange(streak.startMs, streak.endMs)}`
+          : "—"}
+      </div>
+      {stats.total > 0 && (
+        <div className="mt-1 text-xs tabular-nums text-sky-700">
+          Не програно: {formatAcc(stats.unbeatenRate)}%{" "}
+          <span className="text-slate-400">
+            ({stats.unbeatenCount} з {stats.total})
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CurrentStreak({
+  current,
+  unbeaten,
+  stats,
+}: {
+  current: Streaks["currentStreak"];
+  unbeaten: Streaks["currentUnbeatenStreak"];
+  stats: UnbeatenStats;
+}) {
   if (!current) return null;
   const { type, length } = current;
+  const flawless = stats.total >= 3 && stats.unbeatenCount === stats.total;
+  // Нічиї всередині серії: без поразок довше, ніж поточна серія перемог.
+  const showUnbeaten = !flawless && unbeaten.count >= 2 && unbeaten.count > (type === "win" ? length : 0);
   const word = plural(length, ...WORDS[type]);
   const sign = type === "win" ? "+" : type === "loss" ? "−" : "";
   const style = {
@@ -71,6 +125,14 @@ function CurrentStreak({ current }: { current: Streaks["currentStreak"] }) {
         {length} {word}
         {length > 1 ? " підряд" : ""}
       </span>
+      {showUnbeaten && (
+        <div className="mt-1 text-xs tabular-nums text-sky-700">· {unbeaten.count} без поразок</div>
+      )}
+      {flawless && (
+        <div className="mt-1 inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700 ring-1 ring-sky-200">
+          ✦ Без поразок за період
+        </div>
+      )}
     </div>
   );
 }
@@ -83,11 +145,11 @@ const BADGE: Record<Outcome, { letter: string; label: string; className: string 
 
 function RecentGames({ games }: { games: NormalizedGame[] }) {
   return (
-    <div className="min-w-0">
-      <div className="text-xs font-medium uppercase tracking-wide text-slate-500">
+    <div className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+      <div className="shrink-0 text-xs font-medium uppercase tracking-wide text-slate-500">
         Останні {games.length} {plural(games.length, "гра", "гри", "ігор")}
       </div>
-      <div className="mt-1.5 flex flex-wrap gap-1">
+      <div className="flex flex-wrap gap-1">
         {games.map((g, i) => {
           const b = BADGE[g.result];
           const last = i === games.length - 1;
@@ -125,16 +187,23 @@ function RecentGames({ games }: { games: NormalizedGame[] }) {
   );
 }
 
-/** Компактна смужка під Summary: стріки зліва, остання форма справа (на телефоні — знизу). */
+/** Компактна картка під Summary: чотири показники серій, під ними — остання форма. */
 export function StreaksBar({ streaks }: { streaks: Streaks }) {
   return (
-    <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm lg:flex-row lg:items-start lg:justify-between">
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:gap-8">
+    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:gap-6">
         <StreakStat label="Макс. стрік перемог" streak={streaks.longestWinStreak} tone="win" />
         <StreakStat label="Макс. стрік поразок" streak={streaks.longestLossStreak} tone="loss" />
-        <CurrentStreak current={streaks.currentStreak} />
+        <UnbeatenStat streak={streaks.longestUnbeatenStreak} stats={streaks.unbeatenStats} />
+        <CurrentStreak
+          current={streaks.currentStreak}
+          unbeaten={streaks.currentUnbeatenStreak}
+          stats={streaks.unbeatenStats}
+        />
       </div>
-      <RecentGames games={streaks.recentGames} />
+      <div className="mt-4 border-t border-slate-100 pt-3">
+        <RecentGames games={streaks.recentGames} />
+      </div>
     </div>
   );
 }
